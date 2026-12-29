@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Atlas of Ardan</title>
+<meta name="claude:search" content="An interactive atlas of a fantasy world. Pan and zoom the map, switch between relief, rock, rain, people and realms, open a settlement for its trade and weather, and plan journeys by road and boat.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,500;0,700;1,500&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root{--void:#3a3a3e;--paper:#efe4de;--ink:#14202b;--soft:#5b5a60;--line:#cdbdb4;--blue:#004f8b;--mark:#b4460f;--field:#fbf6f3;--on:#fff}
+@supports(color:light-dark(#fff,#111)){:root{color-scheme:light dark;--paper:light-dark(#efe4de,#26262a);--ink:light-dark(#14202b,#ece4de);--soft:light-dark(#5b5a60,#b3aaa6);
+--line:light-dark(#cdbdb4,#47464c);--blue:light-dark(#004f8b,#93b7de);--mark:light-dark(#b4460f,#f08a4e);--field:light-dark(#fbf6f3,#1b1b1e);--on:light-dark(#fff,#111)}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--void);color:var(--ink);font:15px/1.35 "Alegreya Sans",system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 400px;overflow:hidden}
+h1,h2,h3{font-family:"EB Garamond",Georgia,serif;font-weight:700;line-height:1.08;margin:0}
+#stage{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas.drag{cursor:grabbing}
+#top{position:absolute;left:16px;top:12px;right:16px;pointer-events:none;color:#f4ece7;display:flex;gap:8px 14px;flex-wrap:wrap;align-items:flex-start}
+#name{margin-right:auto;background:#2c2c30e6;border-radius:8px;padding:5px 14px 8px}#top h1{font-size:32px}#year{margin:0;line-height:1.2}#year:empty{display:none}
+#top>*{pointer-events:auto}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;background:var(--paper);color:var(--ink);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;padding:0 12px;min-height:36px}
+.seg button[aria-pressed=true]{background:var(--blue);color:var(--on)}
+#foot{position:absolute;left:16px;right:16px;bottom:14px;display:flex;gap:10px;align-items:end;flex-wrap:wrap;pointer-events:none}
+#foot>*{pointer-events:auto}
+#read:empty,#sorry:empty{display:none}#read,#sorry{background:var(--paper);border-radius:8px;padding:8px 12px;font-size:15px;max-width:430px;line-height:1.3;pointer-events:none}
+
+#key{background:var(--paper);color:var(--ink);border-radius:8px;font-size:15px;line-height:1.25}#key[open]{color-scheme:light}
+#key summary{cursor:pointer;padding:0 14px;min-height:36px;display:flex;align-items:center}
+#key dl{grid-template-columns:34px auto;gap:7px 10px;padding:0 14px 12px;align-items:center;max-height:46vh;overflow-y:auto}#key dt{line-height:0}
+#zoom{margin-left:auto;display:flex;background:var(--paper);border-radius:8px;overflow:hidden}
+#zoom button{border:0;background:none;width:36px;height:36px;font-size:20px}
+aside{background:var(--paper);display:flex;flex-direction:column;overflow:hidden}
+nav{display:flex;border-bottom:1px solid var(--line);flex:none}
+nav button{flex:1;border:0;background:none;min-height:38px;border-bottom:3px solid transparent;color:var(--soft);position:relative}nav button.wait:after{content:"";position:absolute;top:5px;width:8px;height:8px;border-radius:50%;background:var(--mark)}
+nav button[aria-selected=true]{border-color:var(--mark);color:var(--ink);font-weight:700}
+#trail{display:flex;align-items:center;gap:6px;flex:none;border-bottom:1px solid var(--line);padding:2px 16px 2px 6px;font-size:15px}#trail:empty{display:none}
+#trail ol{display:flex;flex-wrap:wrap;list-style:none;margin:0;padding:0}#trail li+li:before{content:"›";margin:0 6px;color:var(--soft)}
+#prev{border:0;background:none;width:32px;height:32px;padding:0;flex:none;color:var(--blue)}#prev:disabled{color:var(--soft);opacity:.4}#prev svg{display:block;margin:auto}
+#body{overflow-y:auto;padding:10px 16px 20px;flex:1}
+#body h2{font-size:26px}#body h3{font-size:17px;margin:12px 0 3px}#body>h3:first-child{margin-top:0}
+p{margin:0 0 5px}.sub{color:var(--soft);margin:1px 0 6px}
+.act{border:0;border-radius:8px;background:var(--blue);color:var(--on);padding:0 12px;min-height:32px;font-weight:500}.acts{display:flex;gap:8px;margin:8px 0}
+.said{color:var(--soft);margin-left:3px}.keyed{list-style:none;margin:0;padding:0}.keyed li{padding:1px 0 1px 25px;position:relative}.keyed li:before{content:attr(value);position:absolute;left:0;width:18px;text-align:right;color:var(--soft)}
+.go{border:0;background:none;padding:0;color:var(--blue);text-decoration:underline;text-underline-offset:3px;text-align:left}
+dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:1px 10px;margin:0}dt{color:var(--soft)}dd{margin:0}
+ul{list-style:none;margin:0;padding:0}li{padding:2px 0}.idx li{display:grid;grid-template-columns:minmax(0,1fr) 128px 58px;gap:8px;padding:1px 0}.idx li>:last-child{text-align:right}
+.pick{position:relative}.pick ul{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 3px);max-height:264px;overflow-y:auto;background:var(--field);border:1px solid var(--line);border-radius:6px;box-shadow:0 6px 18px #0003}.pick ul[hidden]{display:none}.pick li{padding:4px 8px;cursor:pointer;overflow-wrap:break-word}.pick li[data-to]{grid-template-columns:minmax(0,1fr) 108px 54px;align-items:baseline}.pick li>:last-child{white-space:nowrap}.pick li[aria-selected=true],.pick [data-to]:hover{background:color-mix(in srgb,var(--blue) 14%,transparent)}
+.row{display:flex;justify-content:space-between;gap:12px}
+
+label{color:var(--soft)}.form{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 10px;align-items:center;margin-bottom:8px}
+select,input[type=search],input[type=text],textarea{width:100%;min-height:30px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);padding:0 8px}
+textarea{padding:5px 8px;resize:vertical;font:inherit}.memo{white-space:pre-line}.memo,.mine{overflow-wrap:anywhere}.plain{background:none;color:var(--blue);border:1px solid var(--line)}.act:disabled{opacity:.5}
+#pin[aria-pressed=true]{background:var(--blue);color:var(--on)}canvas.aim{cursor:crosshair}
+.days{columns:3;column-gap:12px;margin-top:4px}
+.days div{padding-left:22px;position:relative;break-inside:avoid}.days i{position:absolute;left:0;width:16px;text-align:right;font-style:normal;color:var(--soft)}.days b{margin-right:4px}
+
+.kind{font-weight:700;color:var(--mark)}.pops{display:flex;flex-wrap:wrap;gap:0 16px;color:var(--soft)}.pops b{color:var(--ink);font-weight:500}.guess{color:var(--soft);font-size:14px}
+details.more{margin-top:16px;border-top:1px solid var(--line)}details.more>summary{cursor:pointer;padding:9px 0 2px;color:var(--blue)}.in{padding-left:14px}h2+dl{margin-top:10px}
+
+table{width:100%;border-collapse:collapse;margin:2px 0;line-height:1.3}th{text-align:left;font-weight:500;color:var(--soft);vertical-align:bottom}td,th{padding:2px 8px 2px 0;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums}td:last-child,th:last-child{padding-right:0}tr:last-child td{border:0}.n{text-align:right}td.n{white-space:nowrap}
+.big{font:700 26px/1.1 "EB Garamond",Georgia,serif;margin:8px 0 0}
+@media(pointer:coarse){.seg button,nav button,.act,select,input[type=search],input[type=text],#key summary{min-height:44px}#zoom button,#prev{width:44px;height:44px}li,.idx li,.keyed li{padding-top:5px;padding-bottom:5px}td,th{padding-top:6px;padding-bottom:6px}}
+@media(max-width:860px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,56%) minmax(0,44%)}#top h1{font-size:23px}#name{padding:3px 10px 6px}#top{gap:6px;top:8px}.seg button{padding:0 10px}#read:not(.tell){display:none}#key dl{max-height:26vh}#body h2{font-size:24px}}
+@media(max-width:480px){.seg button{padding:0 6.5px;font-size:15px}}
+</style>
+</head>
+<body>
+<main id="stage">
+<canvas id="map" tabindex="0" aria-label="Map. Drag to move, scroll to zoom, click a settlement for details. Arrow keys move, plus and minus zoom."></canvas>
+<div id="top"><div id="name"><h1 id="title">Loading the map…</h1><p id="year"></p></div><div class="seg" id="layers" role="group" aria-label="Map layer"></div></div>
+<div id="foot"><details id="key"><summary>Key</summary><dl id="keys"></dl></details><div id="read" aria-live="off"></div><div id="sorry"></div>
+<div id="zoom"><button id="pin" aria-pressed="false" style="font-size:15px;width:46px">Pin</button><button id="out" aria-label="Zoom out">−</button><button id="home" aria-label="Show the whole map" style="font-size:15px;width:76px">Overview</button><button id="in" aria-label="Zoom in">+</button></div></div>
+</main>
+<aside><nav role="tablist" id="tabs"></nav><div id="trail" role="navigation" aria-label="Breadcrumb"></div><div id="body" role="tabpanel"></div></aside>
+<script src="atlas.js"></script>
+<script>
+{
+const A=window.ATLAS,$=i=>document.getElementById(i),W=A.world,T=A.towns;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=n=>Number(n).toLocaleString("en"),cap=s=>s?s[0].toUpperCase()+s.slice(1):"";
+const I=A.imperial,far=k=>{const v=Math.round(I?k/1.609344:k);return num(v)+(I?v===1?" mile":" miles":" km")},wet=m=>I?Math.round(m/25.4)+" inches":num(Math.round(m/10)*10)+" mm",deg=c=>(Math.round(I?c*1.8+32:c)+"°").replace("-","−"),warm=c=>deg(c)+(I?"F":"C"),crowd=d=>I?(d*2.59<2?"1–2":Math.round(d*2.59))+" people per sq. mile":(d<1?"under 1":Math.round(d))+" people per km²";
+const head=n=>n<50?"under 50":num(n);
+const and=a=>a.length<3?a.join(" and "):a.slice(0,-1).join(", ")+", and "+a.at(-1);
+const the=n=>n==="Unnamed realm"?"an unnamed realm":n?.startsWith("The ")?"the"+n.slice(3):/Tribes$/.test(n)?"the "+n:n;
+for(const t of T){const over=A.realms.find(r=>r.name===t.realm)?.overlord;
+  t.whose=t.realm||t.called||"Independent";t.what=t.called&&t.realm!==t.name?t.called:!t.realm?`Independent ${t.kind}${t.disputed?" in contested country":""}`:t.realm===t.name&&over?"In "+the(over):(t.kind==="capital"?"Capital of ":cap(t.kind)+" in ")+the(t.realm);t.under=[t.whose,t.called,over].filter(Boolean).join(" ")}
+const go=n=>T.some(t=>t.name===n)?`<button class="go" data-go="${esc(n)}">${esc(n)}</button>`:esc(n);
+const either=l=>l.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).sort((a,b)=>b.length-a.length).join("|")||"(?!)",ofKind=k=>W.waters.filter(o=>o.kind===k).map(o=>o.name);
+const towns=new RegExp("(?<![\\p{L}])("+either(T.map(t=>t.name))+")(?![\\p{L}])","gu"),waters=new RegExp("(?:(?<=\\b[Tt]he (?:lower |upper )?)(?:"+either(ofKind("river"))+")|(?<![\\p{L}])(?:"+either(ofKind("lake"))+"))(?![\\p{L}]| \\p{Lu})","gu");
+const stream=(n,s)=>{const i=W.waters.findIndex(o=>o.name===n);return i<0?esc(s||n):`<button class="go" data-water="${i}">${esc(s||n)}</button>`};
+const link=(s,own)=>{s=String(s??"");const seen=new Set([own]),river=new Set,l=[];let h="",at=0;for(const m of s.matchAll(waters)){river.add(m.index);l.push([m.index,m[0],stream])}for(const m of s.matchAll(towns))if(!river.has(m.index))l.push([m.index,m[1],go]);
+  for(const[i,n,to]of l.sort((a,b)=>a[0]-b[0])){const k=to===go?n:"~"+n;if(i<at||seen.has(k))continue;seen.add(k);h+=esc(s.slice(at,i))+to(n);at=i+n.length}return h+esc(s.slice(at))};
+const cv=$("map"),cx=cv.getContext("2d"),calm=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let sheet=W,layer="relief",view={k:1,x:50,y:50},pick=null,spot=null,mark=null,route=null,tab="Place",hits=[],ask=0,from="",to="",q="",month=A.now?.[0]||Math.ceil(A.months.length/2),more=false,mode=0,when=0,shun=-1,boat=0,story="";
+const pics={},pic=s=>{if(!s)return null;if(!pics[s]){const i=pics[s]=new Image;i.onload=draw;i.src=s}return pics[s]};
+const D=W.ground,GW=D.here[0],GH=D.here[1],G={};
+const unpack=async([w,h,deep,smooth,s])=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+  const v=new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer()),n=w*h,o=deep>1?new Int32Array(n):new Uint8Array(n);
+  for(let i=0;i<n;i++){let d=0;for(let k=0;k<deep;k++)d|=v[k*n+i]<<8*k;if(smooth){if(deep>1)d=d>>>1^-(d&1);d+=(i%w?o[i-1]:0)+(i>=w?o[i-w]:0)-(i%w&&i>=w?o[i-w-1]:0)}o[i]=d}return o};
+
+const SHADER=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;
+uniform sampler2D Z,A,B,C,P;uniform vec2 org,dim;uniform float per,cell;uniform int mode;out vec4 ink;
+vec2 h2(vec2 p){uvec2 q=uvec2(ivec2(p)+40000)*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;n^=n>>15;n*=2246822519u;return vec2(n&65535u,n>>16)/65535.;}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i).x,h2(i+vec2(1,0)).x,f.x),mix(h2(i+vec2(0,1)).x,h2(i+1.).x,f.x),f.y)*2.-1.;}
+float fbm(vec2 p){float a=0.,k=.55;for(int i=0;i<4;i++){a+=k*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;k*=.5;}return a;}
+vec4 bs(float t){float u=1.-t;return vec4(u*u*u,3.*t*t*t-6.*t*t+4.,3.*u*u*u-6.*u*u+4.,t*t*t)/6.;}
+vec4 bd(float t){float u=1.-t;return vec4(-u*u,3.*t*t-4.*t,-(3.*u*u-4.*u),t*t)*.5;}
+vec3 high(vec2 p){p-=.5;ivec2 i=ivec2(floor(p)),hi=ivec2(dim)-1;vec2 f=fract(p);vec4 a=bs(f.x),b=bs(f.y),c=bd(f.x),d=bd(f.y);vec3 r=vec3(0);
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++){float z=texelFetch(Z,clamp(i+ivec2(x-1,y-1),ivec2(0),hi),0).r;r+=z*vec3(a[x]*b[y],c[x]*b[y],a[x]*d[y]);}return r;}
+vec4 soft(sampler2D t,vec2 p){vec2 n=vec2(textureSize(t,0)),q=p*n/dim-.5,i=floor(q),f=q-i;vec4 a=bs(f.x),b=bs(f.y);
+  vec2 g=vec2(a.x+a.y,b.x+b.y),l=i+vec2(-.5+a.y/g.x,-.5+b.y/g.y),m=i+vec2(1.5+a.w/(1.-g.x),1.5+b.w/(1.-g.y));
+  return mix(mix(texture(t,m/n),texture(t,vec2(l.x,m.y)/n),g.x),mix(texture(t,vec2(m.x,l.y)/n),texture(t,l/n),g.x),g.y);}
+vec3 pal(int row,int i){return texelFetch(P,ivec2(i,row),0).rgb;}
+vec3 classes(vec2 p,int ch,int row,float s){p-=.5;ivec2 i=ivec2(floor(p)),hi=ivec2(dim)-1;vec2 f=fract(p);vec4 t=vec4(0);
+  for(int y=-1;y<3;y++)for(int x=-1;x<3;x++){vec4 c=texelFetch(A,clamp(i+ivec2(x,y),ivec2(0),hi),0);if(c.r>.98)continue;vec2 d=vec2(x,y)-f;t+=vec4(pal(row,int(c[ch]*255.+.5)),1)*exp(-s*dot(d,d));}
+  return t.a>0.?t.rgb/t.a:vec3(.6);}
+vec3 steps(vec2 p,int ch,int row){float far=fbm(p*.3)*.13+fbm(p*.11+50.)*.12,near=vn(p*.8+20.)*.11+vn(p*2.)*.045;p-=.5;ivec2 i=ivec2(floor(p)),hi=ivec2(dim)-1;vec2 f=fract(p);vec4 a=bs(f.x),b=bs(f.y);float v=0.;
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++)v+=a[x]*b[y]*texelFetch(A,clamp(i+ivec2(x-1,y-1),ivec2(0),hi),0)[ch]*255./70.;
+  v+=mix(far,near,smoothstep(.8,1.3,v))*smoothstep(.05,.3,v);vec3 k=smoothstep(-.5,.5,(v-vec3(.5,1.5,2.5))/max(fwidth(v),1e-4));return mix(mix(mix(pal(row,0),pal(row,1),k.x),pal(row,2),k.y),pal(row,3),k.z);}
+vec3 gully(vec2 p,vec2 dir){vec2 i=floor(p),f=fract(p);vec3 v=vec3(0);float t=0.;for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 o=vec2(x,y),q=f+o-h2(i-o)*.5;float w=exp(-dot(q,q)*2.),m=dot(q,dir);t+=w;v+=vec3(cos(m*6.283),-sin(m*6.283)*dir)*w;}v/=t;return vec3(v.x,v.yz/sqrt(dot(v.yz,v.yz)+.06));}
+void main(){vec2 p=org+vec2(gl_FragCoord.x,-gl_FragCoord.y)*per;if(p.x<0.||p.y<0.||p.x>dim.x||p.y>dim.y){ink=vec4(0);return;}
+  vec4 b=soft(B,p)*13.-4.;vec2 wob=vec2(fbm(p*.9),fbm(p*.9+31.));float rag=vn(p*1.7)*.22+vn(p*4.3)*.1;
+  float gone=clamp((b.y+rag)/per+.5,0.,1.);if(gone>=1.){ink=vec4(0);return;}
+  float wet=clamp((b.x+rag*.8)/per+.5,0.,1.);
+  vec3 h=high(p);vec2 g=h.yz/cell;float steep=length(g);vec2 cut=vec2(0);
+  if(steep>1e-5){float f=.34,k=.56;for(int i=0;i<7;i++){float seen=1.-smoothstep(.16,.4,per*f);if(seen<=0.)break;vec2 t=g+cut,q=vec2(vn(mat2(.8,.6,-.6,.8)*p*f*.7+float(i)*5.),vn(mat2(.6,-.8,.8,.6)*p*f*.7+40.))*steep*.5;t+=q;float m=length(t);
+      float o=float(i)*1.1+.4;mat2 R=mat2(cos(o),sin(o),-sin(o),cos(o));vec3 e=gully(R*p*f+float(i)*17.,R*(vec2(-t.y,t.x)/max(m,1e-6)));cut+=(e.yz*R)*k*seen*mix(steep,m,.5);f*=1.9;k*=.8;}}
+  g+=cut+vec2(vn(p*2.1),vn(p*2.1+9.))*.0035*min(1.,.25/per);
+  float bo=2.78,sh=0.;vec2 n=g*bo;for(int i=0;i<3;i++){float az=i==0?-2.36:i==1?-1.2:2.9,wt=i==0?.62:.19;sh+=wt*(-n.x*cos(az)*.72-n.y*sin(az)*.72+.69)/sqrt(1.+dot(n,n));}
+  float s=clamp(sh/.69,.25,1.45);vec3 cool=vec3(.345,.376,.502),warm=vec3(1.,.965,.878),lit=s>1.?1.+(s-1.)*.45*warm:cool+(1.-cool)*s,pale=1.-(1.-lit)*.55;
+  vec3 c;vec4 q=soft(C,p);
+  if(mode==1)c=classes(p+wob*.55,1,1,5.)*pale;else if(mode==2)c=texture(P,vec2((q.r*255.+.5)/256.,3.5/6.)).rgb*pale;else if(mode==5)c=steps(p,3,5)*pale;else if(mode==3)c=texture(P,vec2((q.g*255.+.5)/256.,4.5/6.)).rgb*pale;
+  else{vec4 t=(b+4.)/13.;c=classes(p+wob*.7,0,0,2.6);c=mix(c,vec3(.804,.776,.541),t.b);c=mix(c,vec3(.247,.420,.278),t.a);
+    c=mix(c,vec3(.788,.761,.706),.55*clamp((h.x-900.)/1500.,0.,1.));float leaf=smoothstep(.34,.6,c.g-max(c.r,c.b)*.62);
+    c+=(vn(p*1.3)*.012+(vn(p*5.)*.02+vn(p*13.)*.03*(1.-smoothstep(.03,.09,per)))*(.4+leaf));c*=lit;
+    if(mode==4){p-=.5;ivec2 i=ivec2(floor(p)),hi=ivec2(dim)-1;vec2 f=fract(p);vec4 u=bs(f.x),v=bs(f.y);float one=0.,two=0.;int who=0;
+      for(int j=0;j<4;j++){int id=int(texelFetch(A,clamp(i+ivec2(j&1,j>>1),ivec2(0),hi),0).b*255.+.5);if(j>0&&id==who)continue;float m=0.;
+        for(int y=0;y<4;y++)for(int x=0;x<4;x++)if(int(texelFetch(A,clamp(i+ivec2(x-1,y-1),ivec2(0),hi),0).b*255.+.5)==id)m+=u[x]*v[y];
+        if(m>one){two=one;one=m;who=id;}else if(m>two)two=m;}
+      float d=one-two;if(who>0)c=mix(c,pal(2,who-1),.36+.3*exp(-d*2.2));c=mix(c,vec3(.29,.184,.227),.85*(1.-smoothstep(.7,1.6,d/max(fwidth(d),1e-4)))*step(.001,two));}}
+  vec3 deep=vec3(.302,.525,.659)*.86+.07+(vec3(.184,.373,.502)-vec3(.302,.525,.659))*clamp(b.x/9.,0.,1.);
+  c=mix(c,deep,wet);ink=vec4(clamp(c,0.,1.),1)*(1.-gone);}`;
+const degree=i=>Math.floor((G.magic?.[i]||0)/70+.5);
+const MODES={relief:0,rock:1,rain:2,people:3,realms:4,magic:5},rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));
+let land=null,still=0;
+const palette=()=>{const p=new Uint8Array(256*6*4).fill(255),put=(r,i,c)=>p.set(c,(r*256+i)*4),S=A.shades;S.cover.forEach((c,i)=>put(0,i,rgb(c)));S.stone.forEach((c,i)=>put(1,i,rgb(c)));for(let i=0;i<256;i++)put(2,i,rgb(A.realms[i%Math.max(1,A.realms.length)]?.colour||"#888888"));(S.magic||[]).forEach(([,c],i)=>put(5,i,rgb(c)));
+  [[3,S.rain,D.rainy],[4,S.people,D.crowded]].forEach(([r,l,[a,b]])=>{for(let i=0;i<256;i++){const v=a+(b-a)*i/255;let k=1;while(k<l.length-1&&l[k][2]<v)k++;const t=Math.max(0,Math.min(1,(v-l[k-1][2])/(l[k][2]-l[k-1][2]))),x=rgb(l[k-1][1]),y=rgb(l[k][1]);put(r,i,x.map((n,j)=>n+(y[j]-n)*t))}});return p};
+function painter(){const c=document.createElement("canvas"),gl=c.getContext("webgl2",{premultipliedAlpha:true,antialias:false});if(!gl)return null;
+  const pr=gl.createProgram();for(const[t,x]of[[gl.VERTEX_SHADER,`#version 300 es
+void main(){gl_Position=vec4(vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1),0,1);}`],[gl.FRAGMENT_SHADER,SHADER]]){const q=gl.createShader(t);gl.shaderSource(q,x);gl.compileShader(q);if(!gl.getShaderParameter(q,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(q));return null}gl.attachShader(pr,q)}
+  gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return null;gl.useProgram(pr);const u=n=>gl.getUniformLocation(pr,n);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  const tex=(i,n,w,h,inner,fmt,type,data,f)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,inner,w,h,0,fmt,type,data);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,f],[gl.TEXTURE_MAG_FILTER,f],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);gl.uniform1i(u(n),i)};
+  const mix=(...l)=>{const o=new Uint8Array(l[0].length*4);l.forEach((a,k)=>{for(let i=0;i<a.length;i++)o[i*4+k]=a[i]});return o},N=gl.NEAREST,L=gl.LINEAR,B=gl.UNSIGNED_BYTE;
+  tex(0,"Z",GW,GH,gl.R32F,gl.RED,gl.FLOAT,Float32Array.from(G.z,v=>v*2),N);tex(1,"A",GW,GH,gl.RGBA8,gl.RGBA,B,mix(G.here,G.rock,G.realm,...G.magic?[G.magic]:[]),N);tex(2,"B",GW,GH,gl.RGBA8,gl.RGBA,B,mix(G.shore,G.edge,G.tilled,G.deep),L);
+  tex(3,"C",D.rain[0],D.rain[1],gl.RGBA8,gl.RGBA,B,mix(G.rain,G.folk),L);tex(4,"P",256,6,gl.RGBA8,gl.RGBA,B,palette(),N);gl.uniform2f(u("dim"),GW,GH);gl.uniform1f(u("cell"),D.cell);const org=u("org"),per=u("per"),mode=u("mode");
+  return(m,fine)=>{if(gl.isContextLost())return null;const X=Math.max(1,Math.round(w*fine)),Y=Math.max(1,Math.round(h*fine));if(c.width!==X||c.height!==Y){c.width=X;c.height=Y}gl.viewport(0,0,X,Y);const s=base()*view.k,a=GW/100/s;
+    gl.uniform2f(org,(view.x-w/2/s)*GW/100,(view.y+h/2/s/ratio())*GH/100);gl.uniform1f(per,a/fine);gl.uniform1i(mode,m);gl.drawArrays(gl.TRIANGLES,0,3);return c}}
+const coarse={};function plainly(m){if(coarse[m])return coarse[m];const c=document.createElement("canvas");c.width=GW;c.height=GH;const x=c.getContext("2d"),o=x.createImageData(GW,GH),p=palette(),half=D.rain[0];
+  for(let i=0;i<GW*GH;i++){const v=G.here[i],X=i%GW,Y=i/GW|0,j=(Y>>1)*half+(X>>1),row=[0,1,3,4,0,5][m],k=[v,G.rock[i],G.rain[j],G.folk[j],v,degree(i)][m],q=(row*256+k)*4,l=Math.max(.45,Math.min(1.2,1+((G.z[i+1]??0)-(G.z[i-1]??0)+(G.z[i+GW]??0)-(G.z[i-GW]??0))*-.0022)),r=G.realm[i];
+    for(let n=0;n<3;n++){let a=p[q+n]*l;if(m===4&&r)a=a*.6+p[(512+r-1)*4+n]*.4;o.data[i*4+n]=v>=253?[72,130,164][n]:a}o.data[i*4+3]=v===255?0:255}x.putImageData(o,0,0);return coarse[m]=c}
+(async()=>{await Promise.all(Object.keys(D).filter(k=>Array.isArray(D[k])&&D[k].length===5).map(async k=>{G[k]=await unpack(D[k])}));land=painter();G.ready=1;draw()})().catch(e=>{$("sorry").textContent="This browser cannot render the terrain map (WebGL 2 required).";console.warn(e)});
+const names={relief:"Relief",realms:"Realms",rock:"Geology",rain:"Rainfall",people:"Population"};if(A.shades.magic)names.magic="Magic";
+
+let w=0,h=0,dpr=1;
+const kmx=()=>sheet===W?W.km[0]:sheet.km,ratio=()=>sheet===W?W.km[1]/W.km[0]:sheet.ratio||1;
+const base=()=>Math.min(w,h/ratio())/100*(sheet===W&&W.rimmed?1.1:1);
+const px=(x,y)=>{const s=base()*view.k;return[(x-view.x)*s+w/2,(y-view.y)*s*ratio()+h/2]};
+
+
+const at=(X,Y)=>{const s=base()*view.k;return[(X-w/2)/s+view.x,(Y-h/2)/s/ratio()+view.y]};
+const spanned=s=>s==="bridge"||s==="ferry"||s==="ford";
+function draw(){cancelAnimationFrame(ask);ask=requestAnimationFrame(paint)}
+function flow(p){const n=p.length;if(n<6)return trace(p);let[a,b]=px(p[0],p[1]);cx.moveTo(a,b);for(let i=2;i<n-2;i+=2){const[c,d]=px(p[i],p[i+1]),[e,f]=px(p[i+2],p[i+3]);i+4<n?cx.quadraticCurveTo(c,d,(c+e)/2,(d+f)/2):cx.quadraticCurveTo(c,d,e,f)}}
+function trace(p){for(let i=0;i<p.length;i+=2){const[a,b]=px(p[i],p[i+1]);i?cx.lineTo(a,b):cx.moveTo(a,b)}}
+function text(s,x,y,size,o={}){
+  cx.font=`${o.it?"italic 500":o.bold?"700":"500"} ${size}px "EB Garamond",Georgia,serif`;
+  const m=cx.measureText(s).width,L=o.center?x-m/2:x,boxes=[];
+  if(o.turn){const n=Math.ceil(m/size*1.5),q=o.turn*Math.PI/180;for(let i=0;i<=n;i++){const d=L-x+m*i/n,X=x+d*Math.cos(q)+size*.25*Math.sin(q),Y=y+d*Math.sin(q)-size*.25*Math.cos(q);boxes.push([X-size*.5,Y-size*.5,X+size*.5,Y+size*.5])}}else boxes.push([L-3,y-size*.75,L+m+3,y+size*.4]);
+  if(!o.force&&boxes.some(c=>c[0]<0||c[2]>w||c[1]<0||c[3]>h||hits.some(b=>!(o.over&&b[4])&&b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1])))return false;
+  hits.push(...boxes);if(o.water)signs.push([boxes,o.water]);cx.save();if(o.turn){cx.translate(x,y);cx.rotate(o.turn*Math.PI/180);cx.translate(-x,-y)}
+  cx.lineJoin="round";cx.lineWidth=size*.22;cx.strokeStyle=o.halo||"#f6f1e4d9";cx.strokeText(s,L,y);cx.fillStyle=o.ink||"#16181d";cx.fillText(s,L,y);cx.restore();return true}
+const beside=(s,a,b,r,size,o)=>text(s,a+r+4,b+4,size,o)||text(s,a-r-5-cx.measureText(s).width,b+4,size,o)||text(s,a,b-r-7,size,{...o,center:1})||text(s,a,b+r+size,size,{...o,center:1});
+const tight=(s,a,b,r,size,o)=>beside(s,a,b,r,size,o)||beside(s,a,b,r,size,{...o,over:1})||[-r-3,r+size-3].some(d=>text(s,a+r+1,b+d,size,{...o,over:1})||text(s,a-r-2-cx.measureText(s).width,b+d,size,{...o,over:1}));
+const brief=s=>s.length>30?s.slice(0,29).trimEnd()+"…":s;
+const ring=(a,b,r)=>{cx.beginPath();cx.arc(a,b,r,0,7);cx.fillStyle="#6b1f8a";cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.4;cx.stroke()};
+const near=(s,x,y,size,o)=>[[0,0],[0,-36],[0,36],[-70,0],[70,0],[0,-72],[0,72],[-90,-60],[90,60]].some(([a,b])=>{const f=Math.min(1,base()*view.k/6);return text(s,x+a*f,y+b*f,size,o)});
+function boggy(){if(sheet===W){const m=A.biomes.indexOf("marsh");return G.ready?(x,y)=>G.here[(y/100*GH|0)*GW+(x/100*GW|0)]===m:null}
+  if(!sheet.fen?.length)return null;if(!sheet.wet){sheet.wet=new Uint8Array(sheet.across**2);let i=0;sheet.fen.forEach((n,k)=>{if(k&1)sheet.wet.fill(1,i,i+n);i+=n})}const n=sheet.across;return(x,y)=>sheet.wet[(y/100*n|0)*n+(x/100*n|0)]}
+function reeds(){const z=view.k,on=boggy();if(!on||sheet===W&&z<2.2)return;const s=base()*z,r=ratio(),step=2**Math.round(Math.log2(19/s)),u=Math.min(1.15,.72+z*.05),[xa,ya]=at(0,0),[xb,yb]=at(w,h),lim=(a,b)=>[Math.max(0,Math.floor(a/step)),Math.min(100/step,b/step)];
+  const[i0,i1]=lim(xa,xb),[j0,j1]=lim(ya*r,yb*r),e=5*u/s;cx.beginPath();
+  for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const q=Math.sin(i*127.1+j*311.7)*43758.5453,f=q-Math.floor(q),x=(i+.5+(j&1?.25:-.25)+(f-.5)*.4)*step,y=(j+.5+(f*7%1-.5)*.4)*step/r;
+    if(x<=e||x>=100-e||y<=0||y>=100||!on(x,y)||!on(x-e,y)||!on(x+e,y))continue;const[a,b]=px(x,y);
+    cx.moveTo(a-5*u,b);cx.lineTo(a+5*u,b);if(f>.4){cx.moveTo(a-2*u,b+2.8*u);cx.lineTo(a+3.4*u,b+2.8*u)}for(const[d,t,l]of[[0,0,6],[-1.8,-3.3,4.4],[1.8,3.3,4.4]]){cx.moveTo(a+d*u,b);cx.lineTo(a+t*u,b-l*u)}}
+  cx.strokeStyle="#2b5f68";cx.lineWidth=1;cx.stroke()}
+const RIVER={it:1,ink:"#0c3f66",halo:"#eef4f4cc"};
+function afloat(o){const[a,b]=px(...o.at),size=Math.min(20,14+view.k),q={...RIVER,water:o.name};
+  if(!o.box)return text(o.name,a,b+4,16,{...q,center:1})||beside(o.name,a,b,14,16,q);
+  const[l,u,r,d]=[...px(o.box[0],o.box[1]),...px(o.box[2],o.box[3])];if(Math.max(r-l,d-u)<8)return;cx.font=`italic 500 ${size}px "EB Garamond",Georgia,serif`;const m=cx.measureText(o.name).width,put=(x,y)=>text(o.name,x,y,size,q);
+  if(m<(r-l)*1.3)for(const y of[0,-1.4,1.4,-2.8,2.8])for(const x of[0,-.5,.5]){const X=a+x*m,Y=b+y*size;if(Y>u&&Y<d&&X>l&&X<r&&put(X-m/2,Y+4))return}
+  if(Math.max(r-l,d-u)<w/3)put(r+3,b+4)||put(l-3-m,b+4)||put((l+r-m)/2,d+size)||put((l+r-m)/2,u-6)||put(r+1,d+size*.6)||put(r+1,u-2)||put(l-1-m,d+size*.6)||put(l-1-m,u-2)}
+function lettered(o,wide){const size=sheet===W?Math.min(17,13+view.k):16;cx.font=`italic 500 ${size}px "EB Garamond",Georgia,serif`;const m=cx.measureText(o.name).width+8,lines=o.paths.map(p=>{const q=[];for(let i=0;i<p.length;i+=2){const[x,y]=px(p[i],p[i+1]),l=q.at(-1);q.push([x,y,l?l[2]+Math.hypot(x-l[0],y-l[1]):0])}return q});
+  if(lines.reduce((n,q)=>n+q.at(-1)[2],0)<(sheet===W?2.6:1.5)*m)return;const step=Math.max(8,m/8),gap=Math.max(380,m*4);
+  const along=(q,d)=>{let i=1;while(i<q.length-1&&q[i][2]<d)i++;const a=q[i-1],b=q[i],f=(d-a[2])/(b[2]-a[2]||1);return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]},done=[];
+  for(const loose of[.97,.88])for(const q of lines){const all=q.at(-1)[2];for(let d=m/2;d<=all-m/2;d+=step){const[x,y]=along(q,d);if(x<m/3||y<14||x>w-m/3||y>h-14||done.some(([a,b])=>Math.hypot(a-x,b-y)<gap))continue;
+    let[a,b]=along(q,d-m/2),[c,e]=along(q,d+m/2);if(Math.hypot(c-a,e-b)<loose*m)continue;if(a>c)[a,b,c,e]=[c,e,a,b];const t=Math.atan2(e-b,c-a),X=(a+c)/2,Y=(b+e)/2,sag=(x-X)*Math.sin(t)-(y-Y)*Math.cos(t);
+    for(const off of[Math.max(0,sag)+4+wide,-(Math.max(0,-sag)+size*.72+wide)])if(text(o.name,X+off*Math.sin(t),Y-off*Math.cos(t),size,{...RIVER,turn:t*180/Math.PI,center:1,water:o.name})){done.push([x,y]);break}}}}
+const shore=(q,x,y)=>{let n=1/0;for(let i=2;i<q.length;i+=2){const[a,b]=px(q[i-2],q[i-1]),[c,d]=px(q[i],q[i+1]),u=c-a,v=d-b,f=Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/(u*u+v*v||1)));n=Math.min(n,Math.hypot(a+u*f-x,b+v*f-y))}return n};
+function waterAt(X,Y,reach){const[x,y]=at(X,Y),r=reach*.8,wet=(X,Y)=>{const[x,y]=at(X,Y);return x>0&&y>0&&x<100&&y<100&&G.here[Math.floor(y/100*GH)*GW+Math.floor(x/100*GW)]===254};
+  if(G.ready&&(wet(X,Y)||r&&[[r,0],[-r,0],[0,r],[0,-r]].some(([a,b])=>wet(X+a,Y+b)))){const g=.4+r/(base()*view.k),o=W.waters.filter(o=>o.box&&x>o.box[0]-g&&x<o.box[2]+g&&y>o.box[1]-g&&y<o.box[3]+g).sort((a,b)=>a.wide*a.long-b.wide*b.long)[0];if(o||wet(X,Y))return o}
+  const e=reach/(base()*view.k);let best=null,n=reach;for(const o of W.waters)for(const p of o.paths||[]){let near=false;for(let i=0;i<p.length&&!near;i+=2)near=Math.abs(p[i]-x)<e+.8&&Math.abs(p[i+1]-y)<e+.8;if(near){const d=shore(p,X,Y);if(d<n){n=d;best=o}}}return best}
+let frame=[],signs=[];
+const chromed=()=>{const o=$("stage").getBoundingClientRect();frame=[...document.querySelectorAll("#top>*,#foot>*")].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left-o.left-4,r.top-o.top-4,r.right-o.left+4,r.bottom-o.top+4]);
+  if(!sheet.plan){const up=o.width<560?46:0;frame.push([o.width-52,o.height-148-up,o.width-8,o.height-104-up],[o.width-142,o.height-100-up,o.width-8,o.height-60-up])}};
+function paint(){chromed();
+  cx.setTransform(dpr,0,0,dpr,0,0);const brink=sheet===W&&W.rimmed;cx.clearRect(0,0,w,h);if(!brink){cx.fillStyle="#3a3a3e";cx.fillRect(0,0,w,h)}signs=[];hits=sheet.plan?[...frame]:[...frame,[w-50,h-(w<560?192:146),w,h-(w<560?152:106)],[w-190,h-(w<560?144:98),w,h-(w<560?108:62)]];const later=[];
+  const world=sheet===W,s=base()*view.k,[x0,y0]=px(0,0),z=view.k,chosen=world?pick?null:mark:spot;
+
+  cx.imageSmoothingQuality="high";
+  const lay=n=>{const i=pic(sheet.img[n]);if(i?.complete&&i.naturalWidth)cx.drawImage(i,x0,y0,s*100,s*100*ratio())};
+  if(!world)lay("relief");else if(G.ready){const m=MODES[layer],hush=performance.now()<still,c=land?.(m,hush?Math.min(1,dpr*.6):dpr);if(c)cx.drawImage(c,0,0,w,h);else cx.drawImage(plainly(m),x0,y0,s*100,s*100*ratio());if(hush){clearTimeout(G.late);G.late=setTimeout(draw,180)}}
+  cx.save();cx.beginPath();cx.rect(x0,y0,s*100,s*100*ratio());cx.clip();cx.lineCap=cx.lineJoin="round";if(brink)cx.globalCompositeOperation="source-atop";
+  if(!sheet.plan&&(!world||layer==="relief"))reeds();
+  const wide=Math.min(3.2,Math.max(.55,z**.6*.62*Math.min(w,900)/900+.12));
+  for(const pass of[0,1,2,3,4,5,6,7,8,9]){cx.beginPath();for(const[c,p]of sheet.rivers)if(c===pass&&(!world||c>1||z>1.6))flow(p);cx.strokeStyle="#2c6592";cx.lineWidth=pass*wide*.72;cx.stroke()}
+  if(sheet.pipes?.length){cx.beginPath();sheet.pipes.forEach(trace);cx.strokeStyle="#fff";cx.lineWidth=4;cx.stroke();cx.strokeStyle="#5a5f6b";cx.lineWidth=2.4;cx.stroke();cx.strokeStyle="#fff";cx.lineWidth=1;cx.setLineDash([2,3]);cx.stroke();cx.setLineDash([])}
+  if(sheet.canals?.length){cx.beginPath();sheet.canals.forEach(flow);cx.strokeStyle="#fff";cx.lineWidth=3*wide+1;cx.stroke();cx.strokeStyle="#2c6592";cx.lineWidth=1.8*wide;cx.setLineDash([7,3]);cx.stroke();cx.setLineDash([])}
+  if(world&&z>1.35){cx.beginPath();(W.traces||[]).forEach(flow);cx.setLineDash([1,4]);cx.strokeStyle="#8a3a12";cx.lineWidth=1.1*wide+.4;cx.stroke();cx.setLineDash([])}
+  for(const c of[0,1,2,3,4]){const p=()=>{cx.beginPath();for(const[k,q,flat]of sheet.roads)if(k===c)flat&&z>5?flat.forEach(flow):flow(q)};
+    if(!c){p();cx.setLineDash([5,4]);cx.strokeStyle="#6d4a2e";cx.lineWidth=1.1;cx.stroke();cx.setLineDash([]);continue}
+    p();cx.strokeStyle="#fbeedd";cx.lineWidth=c*wide*.6+2;cx.stroke();p();cx.strokeStyle="#b4460f";cx.lineWidth=c*wide*.6+.5;cx.stroke();
+    if(z>5){const full=c*wide*.6+.5,thin=Math.min(full,1+z*.09+c*.18),up=sheet.roads.flatMap(r=>r[0]===c&&r[3]||[]);if(up.length){cx.lineCap="butt";cx.beginPath();up.forEach(flow);cx.strokeStyle="#fbeedd";cx.lineWidth=thin+1.6;cx.stroke();cx.strokeStyle="#b4460f";cx.lineWidth=thin;cx.stroke();
+      cx.lineCap="round";for(let i=6;i;i--){cx.beginPath();for(const q of up)if(q.length>40){trace(q.slice(0,2*i));trace(q.slice(-2*i))}cx.lineWidth=thin+(full-thin)*(1-i/7);cx.stroke()}}}}
+  if(sheet.burrows?.length&&(!world||z>1.35)){for(const[c,k,d]of[["#fbeedd",1.8*wide+2.2,[]],["#2b2b30",1.1*wide+.6,[5,4]]]){cx.beginPath();sheet.burrows.forEach(flow);cx.setLineDash(d);cx.strokeStyle=c;cx.lineWidth=k;cx.stroke()}cx.setLineDash([])}
+  if(sheet.tunnels?.length){cx.lineCap="butt";for(const[c,k,d]of[["#fbeedd",6*wide+3,[]],["#2b2b30",4*wide+1,[4,4]]]){cx.beginPath();sheet.tunnels.forEach(trace);cx.setLineDash(d);cx.strokeStyle=c;cx.lineWidth=k;cx.stroke()}cx.setLineDash([])}
+  cx.restore();cx.lineCap=cx.lineJoin="round";
+  if(brink){cx.globalCompositeOperation="destination-over";if(W.rim.length){cx.globalAlpha=.085;cx.strokeStyle="#b9b4b2";for(let i=0;i<15;i++){cx.beginPath();trace(W.rim);cx.closePath();cx.lineWidth=s*(.5+i*.62);cx.stroke()}cx.globalAlpha=1}cx.fillStyle="#3a3a3e";cx.fillRect(0,0,w,h);cx.globalCompositeOperation="source-over"}
+  if(world&&chosen?.[10]?.paths)for(const[c,l]of[["#fff",3*wide+5],["#6b1f8a",2*wide+1.5]]){cx.beginPath();chosen[10].paths.forEach(flow);cx.strokeStyle=c;cx.lineWidth=l;cx.stroke()}
+  if(route&&world){cx.beginPath();for(const l of route.legs){if(l.way.length){l.way.forEach(i=>{const[,q,flat,up]=W.roads[i];if(flat&&z>5){flat.forEach(flow);up.forEach(flow)}else flow(q)});continue}if(l.run){flow(l.run);continue}const a=ENDS[l.a],b=ENDS[l.b];const[c,d]=px(a.x,a.y),[e,f]=px(b.x,b.y);cx.moveTo(c,d);cx.lineTo(e,f)}cx.strokeStyle="#fff";cx.lineWidth=9;cx.globalAlpha=.55;cx.stroke();cx.globalAlpha=1;cx.strokeStyle="#6b1f8a";cx.lineWidth=3.5;cx.stroke()}
+
+
+  const plain=false;
+  if(world&&!plain){
+    for(const m of W.marks){const[k,x,y,,sort,was,facts]=m;if(m!==chosen&&(z<=1.5&&!was||z<3&&spanned(sort)&&facts?.[0]?.[0]==="River"))continue;const[a,b]=px(x,y);if(m===chosen)ring(a,b,11);cx.beginPath();
+      if(was){const r=(was>=6000?5.2:3.5)*Math.min(1.35,.75+z*.2);cx.moveTo(a,b-r);cx.lineTo(a+r,b);cx.lineTo(a,b+r);cx.lineTo(a-r,b);cx.closePath();cx.fillStyle="#e9e4dc";cx.fill();cx.strokeStyle="#4b4650";cx.lineWidth=1.5;cx.stroke();continue}
+      if(sort==="bridge"||sort==="ferry"||sort==="ford"){cx.rect(a-6,b-4.5,12,9);cx.fillStyle="#fff";cx.fill();cx.beginPath();cx.moveTo(a-6,b-4);cx.lineTo(a+6,b-4);cx.moveTo(a-6,b+4);cx.lineTo(a+6,b+4);cx.setLineDash(sort==="bridge"?[]:[2,2]);cx.strokeStyle="#2b2b30";cx.lineWidth=2.2;cx.stroke();cx.setLineDash([]);continue}
+      if(sort==="grove"){const r=z>2.6?1.15:.85;cx.moveTo(a,b+6*r);cx.lineTo(a,b);cx.strokeStyle="#fff";cx.lineWidth=4*r;cx.stroke();cx.strokeStyle="#3a2a1c";cx.lineWidth=1.8*r;cx.stroke();cx.beginPath();cx.arc(a,b-2.500*r,4.6*r,0,7);cx.fillStyle="#1f5a33";cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.2;cx.stroke();continue}
+      if(k==="mine"){cx.moveTo(a-5,b+4);cx.lineTo(a+5,b+4);cx.lineTo(a,b-5);cx.closePath();cx.fillStyle="#2b2b30"}
+      else if(k==="falls"){cx.arc(a,b,4,0,7);cx.fillStyle="#fff"}else{cx.rect(a-4,b-4,8,8);cx.fillStyle=sort==="ruin"?"#7a7480":"#a98a2a"}
+      cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.2;cx.stroke()}}
+  if(world&&!plain)for(const m of [...W.marks.filter(m=>!spanned(m[4])),...W.marks.filter(m=>spanned(m[4]))]){const[k,x,y,say,sort,was]=m;if(k==="site"&&(m===chosen||z>1.9||was>=6000&&z>1.35)&&!(spanned(sort)&&!say.includes(" "))){const[a,b]=px(x,y),n=say.split(":")[0];later.push([n,a,b,m===chosen])}}
+
+  const list=world?T:sheet.spots,order=[...list].sort((a,b)=>(!!b.pinned-!!a.pinned)||(!!b.world-!!a.world)||(b.population??b.pop)-(a.population??a.pop));
+  const stuck=pinned();for(const[,x,y]of stuck){const[a,b]=px(x,y);hits.push([a-7,b-22,a+7,b,1])}
+  if(!world)for(const p of sheet.poi){const[a,b]=px(p.x,p.y);hits.push([a-5,b-5,a+5,b+5])}
+  const tags=[];
+  if(!plain)for(const t of order){const[a,b]=px(t.x,t.y);if(a<-20||b<-20||a>w+20||b>h+20)continue;
+    const p=t.population??t.pop,big=world?t.pinned:t.world,on=world||!spot?pick&&t.name===pick.name:t===spot,r=world?Math.max(2.4,Math.min(9,1.6+(p/3000)**.5*1.5))*(big||z>2?1:.6):t.world?6.5:2.2+(p/220)**.5;
+    if(world&&!big&&(z<1.25&&w<700)&&!on)continue;
+    cx.beginPath();cx.arc(a,b,on?r+3:r,0,7);cx.fillStyle=on?"#6b1f8a":big?"#16181d":"#fdf8ee";cx.fill();cx.strokeStyle=big||on?"#fff":"#16181d";cx.lineWidth=1.4;cx.stroke();if(big||z>1.8||!world)hits.push([a-r,b-r,a+r,b+r,1]);
+    if(world?(big||on||z>2.1||(z>1.5&&p>5500)):true)tags.push([t,a,b,r,p,big,on])}
+  const lit=!world?null:!pick&&mark?.[9]?t=>within(t,mark[9]):null;
+  if(lit)for(const t of T)if(lit(t)){const[a,b]=px(t.x,t.y);cx.beginPath();const o=w<700&&z<1.5||mark?.[9]?.inside.length;cx.arc(a,b,o?5:11,0,7);cx.strokeStyle="#fff";cx.lineWidth=o?4:6;cx.stroke();cx.strokeStyle="#6b1f8a";cx.lineWidth=o?2.4:3;cx.stroke()}
+  const town=([t,a,b,r,p,big,on])=>{const f=world?(big?Math.min(21,14+z*1.6):14):t.world?20:p>250?16:14.5,o={bold:big||on};(on||world&&big&&z>1.8?tight:beside)(t.name,a,b,r,f,o)||on&&text(t.name,a+r+4,b+4,f,{...o,force:1})};
+  tags.filter(q=>q[6]).forEach(town);
+  for(const[n,a,b,on]of later)if(on)tight(n,a,b,11,15,{bold:1,ink:"#41105a"})||text(n,a+15,b+4,15,{bold:1,ink:"#41105a",force:1});
+  for(const[p,x,y]of stuck)if(opened(p)&&p.name){const[a,b]=px(x,y);tight(brief(p.name),a,b-13,7,15,{bold:1,ink:"#6e1019"})}
+  const named=world?W.waters:(sheet.names||[]).map(([name,kind,p])=>kind==="river"?{name,paths:p}:{name,at:p});
+  if(!plain)for(const o of named)o.at&&!(false)&&afloat(o);
+  tags.filter(q=>!q[6]).forEach(town);
+  for(const[n,a,b,on]of later)on||text(n,a+8,b+4,14,{it:1,ink:"#4d3f12"})||text(n,a,b-8,14,{it:1,ink:"#4d3f12",center:1});
+  if(world&&!plain){if(layer==="realms")A.realms.forEach(r=>{if(r.name===r.capital||!r.at)return;const[a,b]=px(...r.at);near(r.name,a,b,Math.min(26,15+z*2.5),{center:1,ink:"#3c1030",bold:1})});
+   for(const[n,x,y,s,wide]of[...W.areas||[]].sort((a,b)=>(b[3]==="regions")-(a[3]==="regions"))){const[a,b]=px(x,y);if(wide&&wide*z<4)continue;if(s==="contested"||layer!=="realms"&&(s!=="zones"||z>1.35))(s==="regions"||s==="fens"?near:text)(cap(n),a,b,Math.min(24,16+z*1.5),{it:1,center:1,ink:s==="regions"?"#173d1c":s==="fens"?"#174a4f":s==="zones"?"#4b2352":"#4a2c20",halo:"#f6f1e4b0"})}
+  }
+  if(!plain){if(chosen?.[10]?.at)ring(...px(...chosen[10].at),5);for(const o of named)o.paths&&lettered(o,wide)}
+  if(!world)for(const p of sheet.poi){const[a,b]=px(p.x,p.y);if(p===chosen)ring(a,b,9);cx.beginPath();cx.rect(a-4.5,b-4.5,9,9);cx.fillStyle="#6b1f8a";cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.4;cx.stroke();text(cap(p.name),a+9,b+4,15,{it:1,ink:"#41105a"})||text(cap(p.name),a,b-12,15,{it:1,ink:"#41105a",center:1})}
+  for(const[p,x,y]of stuck){const[a,b]=px(x,y),on=opened(p);cx.beginPath();cx.moveTo(a,b);cx.bezierCurveTo(a-2,b-7,a-7,b-9,a-7,b-15);cx.arc(a,b-15,7,Math.PI,0);cx.bezierCurveTo(a+7,b-9,a+2,b-7,a,b);cx.closePath();cx.fillStyle=on?"#6b1f8a":"#b3202c";cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.5;cx.stroke();cx.beginPath();cx.arc(a,b-15,2.4,0,7);cx.fillStyle="#fff";cx.fill();
+    const n=brief(p.name);if(n&&!on&&(!world||z>1.5))text(n,a+10,b-9,15,{ink:"#6e1019"})||text(n,a-10-cx.measureText(n).width,b-9,15,{ink:"#6e1019"})||text(n,a,b+14,15,{ink:"#6e1019",center:1})}
+  if(aim?.key)for(const[c,l]of[["#fff",5],["#6b1f8a",2]]){cx.beginPath();for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]]){cx.moveTo(w/2+u*5,h/2+v*5);cx.lineTo(w/2+u*18,h/2+v*18)}cx.strokeStyle=c;cx.lineWidth=l;cx.stroke()}
+  if(sheet.plan)return;
+  {const X=w-30,Y=h-(w<560?172:126);cx.beginPath();cx.arc(X,Y,17,0,7);cx.fillStyle="#1b1b1ecc";cx.fill();cx.beginPath();cx.moveTo(X,Y-13);cx.lineTo(X+5,Y);cx.lineTo(X-5,Y);cx.closePath();cx.fillStyle="#fff";cx.fill();cx.font='700 13px "Alegreya Sans",sans-serif';cx.textAlign="center";cx.fillText("N",X,Y+12);cx.textAlign="left"}
+  const mi=I?1.609344:1,want=110/s*kmx()/100/mi,u=10**Math.floor(Math.log10(want)),n=[5,2,1].find(v=>v*u<=want)*u,L=n*mi/kmx()*100*s,X=w-L-20,Y=h-(w<560?120:74);
+  cx.fillStyle="#1b1b1ecc";cx.fillRect(X-8,Y-22,L+16,32);cx.strokeStyle="#fff";cx.lineWidth=2;cx.beginPath();cx.moveTo(X,Y-3);cx.lineTo(X,Y+3);cx.lineTo(X+L,Y+3);cx.lineTo(X+L,Y-3);cx.stroke();cx.fillStyle="#fff";cx.font='14px "Alegreya Sans",sans-serif';cx.textAlign="center";cx.fillText(n+(I?" mi":" km"),X+L/2,Y-6);cx.textAlign="left"}
+function size(){const r=$("stage").getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);w=r.width;h=r.height;cv.width=w*dpr;cv.height=h*dpr;draw()}
+const sized=new ResizeObserver(size);sized.observe($("stage"));
+const busy=()=>{still=performance.now()+160};
+function zoom(f,X=w/2,Y=h/2){busy();const[a,b]=at(X,Y);view.k=Math.max(.8,Math.min(sheet===W?14:sheet.plan?9:7,view.k*f));const[c,d]=at(X,Y);view.x+=a-c;view.y+=b-d;draw()}
+function whole(){view={k:1,x:50,y:50};draw()}
+
+function open(id){sheet=id?[...A.near,...A.plans].find(n=>n.id===id)||W:W;route=null;spot=null;$("read").textContent="";whole();chrome();if(sheet.at){const[p,q]=sheet.at.map(v=>100*v);view={k:Math.min(w,h)/(q*base()),x:p+q/2,y:(p+q/2)/ratio()}}}
+function show(name,fly=true){const t=T.find(t=>t.name===name);if(!t)return;if(sheet!==W&&!(sheet.name===name))open();pick=t;spot=null;tab="Place";
+  if(fly&&sheet===W){view.x=t.x;view.y=t.y;view.k=Math.max(view.k,2.6)}panel();draw()}
+function showRegion(n){const r=R.find(r=>r.name===n);if(!r)return;if(sheet!==W)open();pick=spot=null;mark=chart(r);tab="Place";const l=T.filter(t=>within(t,r));
+  if(l.length){const span=k=>[Math.min(...l.map(t=>t[k])),Math.max(...l.map(t=>t[k]))],[x,X]=span("x"),[y,Y]=span("y");view={x:(x+X)/2,y:(y+Y)/2,k:Math.max(1,Math.min(4,.8*w/((X-x+3)*base()),.8*h/((Y-y+3)*base()*ratio())))}}panel();draw()}
+const within=(t,r)=>t.region===r.name||r.inside.includes(t.region);
+const grip=()=>{const a=document.activeElement,o=a?.closest("#body,#tabs,#trail,#layers");return o&&a!==o?[`#${o.id} `+(a.id?"#"+CSS.escape(a.id):a.tagName+[...a.attributes].filter(t=>t.name.startsWith("data-")&&t.name!=="data-sure").map(t=>`[${t.name}="${CSS.escape(t.value)}"]`).join("")),a.selectionStart,a.selectionEnd]:null};
+let adrift=false;
+function steady(f){const g=grip();f();if(!g||document.activeElement!==document.body)return;const a=document.querySelector(g[0]);a?.focus({preventScroll:true});if(!a||document.activeElement!==a)adrift=true;else if(g[1]!=null)a.setSelectionRange(g[1],g[2])}
+function chrome(){const world=sheet===W;$("year").textContent=world&&A.year||"";$("title").textContent=world?W.name:(sheet.plan?"Streets of ":"Environs of ")+sheet.name;$("key").style.display=sheet.plan?"none":"";keys();
+  steady(()=>$("layers").innerHTML=world?Object.keys(names).map(k=>`<button data-layer="${k}" aria-pressed="${k===layer}">${names[k]}</button>`).join(""):`<button data-back="1">Main map</button>`)}
+let REED;const KEY=[["M3 8h24","Main road",{s:"#b4460f",w:4}],["M3 8h24","Track or pony road",{s:"#6d4a2e",w:1.3,d:"5 4"}],["M3 8h24","Subterranean road",{s:"#2b2b30",w:4,d:"4 4"},()=>W.tunnels?.length],["M3 8h24","Subterranean track",{s:"#2b2b30",w:1.8,d:"5 4"},()=>W.burrows?.length],["M3 8h24","Disused road",{s:"#8a3a12",w:2,d:"1 4"},()=>W.traces?.length],
+  ["M3 8h24","River",{s:"#2c6592",w:3}],["M3 8h24","Canal",{s:"#2c6592",w:2.4,d:"7 3"},()=>W.canals?.length],REED=["M9 11h12M12 14h7M15 11V3.500M13 11L10.500 5.500M17 11L19.500 5.500","Marsh",{s:"#2b5f68",w:1.2},()=>sheet===W?A.biomes.includes("marsh"):sheet.fen?.length],
+  ["M15 2a6 6 0 1 0 .1 0z","City or notable town",{f:"#16181d"}],["M15 4a4 4 0 1 0 .1 0z","Other town",{f:"#fdf8ee",s:"#16181d"}],
+  ["M15 2l6 6-6 6-6-6z","Abandoned town",{f:"#e9e4dc",s:"#4b4650"},()=>W.marks.some(m=>m[5])],["M9 13h12l-6-10z","Mine",{f:"#2b2b30"}],["M10 3h10v10h-10z","Fort or landmark",{f:"#a98a2a"}],["M15 9v6M15 1a4.500 4.500 0 1 0 .1 0z","Grove or forest village",{f:"#1f5a33",s:"#1f5a33"},()=>W.marks.some(m=>m[4]==="grove")],["M10 3h10v10h-10z","Ruin or lost hold",{f:"#7a7480"},()=>W.marks.some(m=>m[4]==="ruin"&&!m[5])],
+  ["M9 3.500h12M9 12.500h12","Bridge",{s:"#2b2b30",w:2.2},()=>W.marks.some(m=>m[4]==="bridge")],["M9 3.500h12M9 12.500h12","Ferry or ford",{s:"#2b2b30",w:2.2,d:"2 2"},()=>W.marks.some(m=>m[4]==="ferry"||m[4]==="ford")],
+  ["M15 15C14 10 10 10 10 6a5 5 0 0 1 10 0C20 10 16 10 15 15z","Pin",{f:"#b3202c"},()=>pins.length]];
+const CLOSE=[REED,KEY[0],KEY[1],["M3 8h24","Subterranean road",{s:"#2b2b30",w:4,d:"4 4"},()=>sheet.tunnels?.length],["M3 8h24","Subterranean track",{s:"#2b2b30",w:1.8,d:"5 4"},()=>sheet.burrows?.length],KEY[4],["M3 8h24","Canal",{s:"#2c6592",w:2.4,d:"7 3"},()=>sheet.canals?.length],["M3 8h24","Aqueduct",{s:"#5a5f6b",w:2.6,d:"2 1"},()=>sheet.pipes?.length],["M15 2a6 6 0 1 0 .1 0z","Town",{f:"#16181d"}],["M15 4a4 4 0 1 0 .1 0z","Village",{f:"#fdf8ee",s:"#16181d"}],["M10 3h10v10h-10z","Site",{f:"#6b1f8a"},()=>sheet.poi.length],["M15 15C14 10 10 10 10 6a5 5 0 0 1 10 0C20 10 16 10 15 15z","Pin",{f:"#b3202c"},()=>pinned().length]];
+
+const box=c=>["M6 2h18v12h-18z"];
+function keys(){const l=sheet!==W?CLOSE:layer==="rock"||layer==="rain"||layer==="people"||layer==="magic"?A.shades[layer].map(([n,c])=>[box(c)[0],cap(n),{f:c,s:"#8a8480",w:.8}]):layer==="realms"?[...A.realms].sort((a,b)=>(b.overlord||"").localeCompare(a.overlord||"")).map(r=>[box(r.colour)[0],r.name+(r.overlord&&r.overlord!==r.name?" ("+r.overlord+")":""),{f:r.colour,s:"#8a8480",w:.8}]):[];
+  const all=sheet!==W?l:[...l,...KEY];
+  $("keys").innerHTML=all.filter(k=>!k[3]||k[3]()).map(([p,t,o])=>`<dt><svg width="30" height="16" aria-hidden="true"><path d="${p}" fill="${o.f||"none"}"${o.s?` stroke="${o.s}" stroke-width="${o.w||1.4}"${o.d?` stroke-dasharray="${o.d}"`:""}`:""}/></svg></dt><dd>${esc(t)}</dd>`).join("")}
+const zoned=k=>{const at=W.zones.filter((_,i)=>G.zone[k]>>i&1),part=at.flatMap(z=>z[4]);return at.filter(z=>!part.includes(z[0]))};
+function sample(x,y){const i=Math.floor(x/100*GW),j=Math.floor(y/100*GH);if(!G.ready||!(i>=0&&j>=0&&i<GW&&j<GH))return"";const k=j*GW+i,b=G.here[k],half=(j>>1)*D.rain[0]+(i>>1),along=(v,[a,b])=>a+(b-a)*v/255;
+  if(b===255)return W.fading?"Past "+A.edge+".":"Void.";if(b===253)return"Open sea.";if(b===254){const o=waterAt(...px(x,y),0);return o?o.name+" (lake).":"Lake."}const r=G.realm[k]-1,folk=10**along(G.folk[half],D.crowded)-.3,
+    t=T.find(t=>Math.hypot(t.x-x,t.y-y)<Math.max(.1,7/(base()*view.k)));
+  if(zoned(k).some(z=>z[3]))return`${cap(A.biomes[b])}. Unsurveyed territory.`;
+  return`${cap(t?t.land:A.biomes[b])} on ${t?t.rock:A.rocks[G.rock[k]]}. ${wet(t?t.rain_mm:along(G.rain[half],D.rainy))} of rain a year, ${folk>.2?crowd(folk):"sparsely inhabited"}. ${t?t.whose===t.name?"":t.whose+".":r<0?"Unclaimed.":A.realms[r].name+"."}${zoned(k).filter(z=>r<0||z[0].toLowerCase()!==A.realms[r].name.toLowerCase()).map(z=>" "+cap(z[0])+".").join("")}${degree(k)?` Magic: ${A.shades.magic[degree(k)][0].toLowerCase()}.`:""}`}
+
+const skip=m=>A.months.slice(0,m-1).reduce((n,[,d])=>n+d,0);
+
+const facts=f=>`<dl>${f.filter(r=>r[1]).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const grid=(head,body)=>{const nums=head.map((_,i)=>i&&body.every(r=>/^[\d.,%]*$/.test(r[i])||/^[\d.,]+ (ft|m)$/.test(r[i])));return`<table>${head.some(Boolean)?`<thead><tr>${head.map((c,i)=>`<th${nums[i]?' class="n"':""}>${esc(c)}</th>`).join("")}</tr></thead>`:""}<tbody>${body.map(r=>`<tr>${r.map((c,i)=>`<td${nums[i]?' class="n"':""}>${c&&c.startsWith("<")?c:link(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`};
+const R=A.regions||[],bare=n=>n.replace(/^The /,""),area=(n,s)=>R.some(r=>r.name===n)?`<button class="go" data-region="${esc(n)}">${esc(s||bare(n))}</button>`:esc(s||n);
+const kind=t=>{const n=bare(t.realm||""),k=n&&t.region?t.what.lastIndexOf(n):-1;return k<0?esc(t.what)+(t.region?", "+area(t.region):""):esc(t.what.slice(0,k))+area(t.region,n)+esc(t.what.slice(k+n.length))};
+const months=l=>grid(["","High","Low","Rain","Snow","Roads",...(l.some(m=>m[5])?["River"]:[])],l.map((m,i)=>[A.months[i][0],deg(m[0]),deg(m[1]),m[2]?m[2]+" d":"–",m[3]?m[3]+" d":"–",cap(m[4]),...(l.some(m=>m[5])?[cap(m[5])]:[])]));
+const tree=()=>{const under=r=>r.inside.length?`<div class="in">${r.inside.map(n=>area(n)).join(", ")}${r.inside.map(n=>R.find(o=>o.name===n)).map(o=>o.inside.length?under(o):"").join("")}</div>`:"";return`<ul>${R.filter(r=>!r.within).map(r=>`<li>${area(r.name)}${under(r)}</li>`).join("")}</ul>`};
+const chart=r=>["region",,,r.name,"",0,,,,r];
+function regionPage(r){const seat=T.find(t=>t.name===r.seat),told=r.tells.map(n=>W.zones.find(z=>z[0]===n)).filter(z=>z&&(z[1]||z[2])),there=r.sites.filter(n=>W.marks.some(m=>m[0]==="site"&&m[3].split(":")[0]===n));
+  return`<h2>${esc(r.name)}</h2>${r.note?`<p>${link(r.note)}</p>`:""}${facts([...(seat?[[seat.office,`${esc(cap(seat.authority))}, ${go(seat.name)}`]]:[]),...Object.entries(r.facts||{}).map(([k,v])=>[k,link(v)]),["Population",num(r.people)],["Exports",esc(cap(and(r.sells)))],["Specialties",esc(cap(and(r.specialties)))],["Imports",esc(cap(and(r.buys)))]])}
+  ${r.inside.length?`<h3>Regions</h3><ul>${r.inside.map(n=>`<li>${area(n)}</li>`).join("")}</ul>`:""}
+  ${told.map(z=>`<h3>${esc(cap(z[0].replace(/^the /i,"")))}</h3>${z[2]&&z[2]!==r.note?`<p>${link(z[2])}</p>`:""}`).join("")}
+  ${r.year.length?`<h3>Weather</h3>${months(r.year)}`:""}
+  ${r.towns.length?`<h3>Towns</h3><ul>${r.towns.map(n=>T.find(t=>t.name===n)).filter(Boolean).map(t=>`<li class="row">${go(t.name)}<span>${head(t.population)}</span></li>`).join("")}</ul>`:""}
+  ${there.length?`<h3>Sites</h3><p>${there.sort((a,b)=>bare(a).localeCompare(bare(b))).map(siteLink).join(", ")}</p>`:""}`}
+const pool=o=>["water",,,o.name,"",0,,,,,o],extent=o=>o.kind==="lake"?`${num(Math.round(Math.max(o.wide,o.long)/(I?1.609344:1)))} by ${far(Math.min(o.wide,o.long))}`:far(o.long);
+const waterList=l=>`<ul>${l.map(o=>`<li class="row">${stream(o.name)}<span>${extent(o)}</span></li>`).join("")}</ul>`,byName=(a,b)=>a.name.localeCompare(b.name);
+function waterPage(o){const lake=o.kind==="lake",over=(o.crossings||[]).map(([x,y])=>W.marks.findIndex(m=>spanned(m[4])&&m[1]===x&&m[2]===y)).filter(i=>i>=0);
+  const said=m=>{const n=m[3].split(":")[0];if(n.includes(" "))return[n,cap(m[4])];const t=m[6]?.find(r=>r[0]==="At")?.[1];return[n,t?"at "+t:whereabouts({sheet:"world",x:m[1],y:m[2]}).replace(/^At/,"at")]};
+  return`<h2>${esc(o.name)}</h2><p class="sub">${lake?"Lake":"River"}</p>${facts([[lake?"Size":"Length",extent(o)],[lake?"Inflow":"Tributaries",(o.joins||[]).map(n=>stream(n)).join(", ")],[lake?"Outflow":"Flows into",o.into&&stream(o.into)],["Navigable",(o.boats||[]).map(([a,b])=>`${go(a)} to ${T.some(t=>t.name===b)?go(b):stream(b)}`).join("<br>")]])}
+  ${o.towns.length?`<h3>Towns</h3><ul>${o.towns.map(n=>T.find(t=>t.name===n)).filter(Boolean).map(t=>`<li class="row">${go(t.name)}<span>${head(t.population)}</span></li>`).join("")}</ul>`:""}
+  ${over.length?`<h3>Crossings</h3><ul>${over.map(i=>{const[n,s]=said(W.marks[i]);return`<li class="row"><button class="go" data-mark="${i}">${esc(n)}</button><span>${esc(s)}</span></li>`}).join("")}</ul>`:""}`}
+function showWater(o,fly=true){if(!o)return;if(sheet!==W)open();pick=spot=null;mark=pool(o);tab="Place";
+  if(fly){const p=o.box||(o.paths||[]).reduce((b,q)=>{for(let i=0;i<q.length;i+=2)b=[Math.min(b[0],q[i]),Math.min(b[1],q[i+1]),Math.max(b[2],q[i]),Math.max(b[3],q[i+1])];return b},[100,100,0,0]);view={x:(p[0]+p[2])/2,y:(p[1]+p[3])/2,k:Math.max(1,Math.min(5,.75*w/((p[2]-p[0]+2)*base()),.75*h/((p[3]-p[1]+2)*base()*ratio())))}}panel();draw()}
+const rows=f=>{const show=l=>l.map(([k,v,,n])=>`<dt>${esc(k)}</dt><dd>${(n||[]).reduce((h,t)=>h.replace(esc(t),go(t)),esc(v))}</dd>`).join(""),pub=f.filter(r=>!r[2]);return(pub.length?`<dl style="margin-top:14px">${show(pub)}</dl>`:"")};
+
+
+function placeTab(){
+  if(sheet.plan)return`${[...new Set(sheet.marks.map(m=>m.part||""))].map(part=>`${part?`<h3>${esc(part)}</h3>`:""}<ol class="keyed">${sheet.marks.map((m,i)=>(m.part||"")!==part?"":`<li value="${i+1}">${m.at?`<button class="go" data-pin="${i}">${esc(cap(m.name))}</button>`:`<b>${esc(cap(m.name))}</b>`}${m.about?` <span class="said">${esc(m.about)}</span>`:""}</li>`).join("")}</ol>`).join("")}`;
+  if(sheet!==W){const s=sheet,v=spot,at=n=>`<button class="go" data-spot="${esc(n)}">${esc(cap(n))}</button>`,from=p=>p.facts.find(f=>f[0].startsWith("From "))?.[1]||"",some=k=>p=>p.facts.find(f=>f[0]===k)?.[1]||"";
+    return(v?`<h2>${esc(cap(v.name))}</h2>${v.kind==="height"?"":`<p class="sub">${esc(cap(v.kind))}${v.world&&v.pop?`, ${head(v.pop)} people`:""}${v.world&&T.some(t=>t.name===v.name)?`</p><p><button class="act" data-page="${esc(v.name)}">Town page</button>`:""}</p>`}${v.about?`<p>${esc(v.about)}</p>`:""}${facts(v.facts.map(([k,x])=>[k,esc(x)]))}`:"")
+    +(s.poi.length?`<h3>Sites</h3>${grid(["Site","Kind","From "+s.name],s.poi.map(p=>[at(p.name),cap(p.kind),from(p)]))}`:"")+(s.spots.some(p=>!p.world)?`<h3>Villages</h3>${grid(["Village","Population","Livelihood","From "+s.name],s.spots.filter(p=>!p.world).sort((a,b)=>b.pop-a.pop).map(p=>[at(p.name),num(p.pop),some("Livelihood")(p),from(p)]))}`:"")}
+  if(!pick&&mark?.[9])return regionPage(mark[9]);if(!pick&&mark?.[10])return waterPage(mark[10]);
+  if(!pick&&mark){const say=mark[3],i=say.indexOf(": "),n=i<0?say:say.slice(0,i),rest=i<0?"":say.slice(i+2),[note]=[rest];return`<h2>${esc(n)}</h2>${note?`<p style="margin-top:12px">${link(note)}</p>`:""}${mark[8]?stages(mark[8]):rows(mark[6]||[])}${mark[0]==="site"&&(!spanned(mark[4])||n.includes(" "))?notes(n):""}${A.near.filter(o=>o.name===n).map(o=>`<p class="acts"><button class="act" data-near="${esc(o.id)}">Vicinity</button></p>`).join("")}`}
+  if(!pick)return`<h2>${esc(W.name)}</h2>${R.length?"<h3>Regions</h3>"+tree()+"<h3>Towns</h3>":""}<ul style="margin-top:${R.length?0:12}px">${T.filter(t=>t.pinned).map(t=>`<li class="row">${go(t.name)}<span>${head(t.population)}</span></li>`).join("")}</ul>${W.waters.length?`<h3>Main rivers</h3>${waterList(W.waters.filter(o=>o.paths&&o.broad).sort((a,b)=>b.long-a.long).slice(0,12))}<h3>Lakes</h3>${waterList(W.waters.filter(o=>o.box).sort((a,b)=>b.long*b.wide-a.long*a.wide))}`:""}`;
+  const t=pick,plans=[...A.near,...A.plans].filter(n=>n.name===t.name).map(n=>`<button class="act" data-near="${esc(n.id)}">${n.plan?"Street plan":"Vicinity"}</button>`).join("");
+  return`<h2>${esc(t.name)}</h2><p class="sub">${kind(t)}</p>
+  ${t.note?`<p>${link(t.note,t.name)}</p>`:""}${notes(t.name)}
+  ${plans?`<p class="acts">${plans}</p>`:""}<h3>Population</h3><p class="pops">${[["Local",t.population],["Outlying",!t.unmapped&&t.countryside],["Regional",!t.unmapped&&t.beyond]].filter(r=>r[1]).map(([k,v])=>`<span>${k} <b>${head(v)}</b></span>`).join("")}${t.unmapped?"<span>Surrounding territory unsurveyed</span>":""}</p>
+  ${facts([["Peoples",esc(t.peoples||"")],["Refugees",t.refugees&&link(cap((t.refugees.share?t.refugees.share+", ":"")+"mostly from "+and(t.refugees.sources.map(([n,gone])=>n+(gone?" (past the rim)":"")))),t.name)],["Abandoned",t.empty&&cap(t.empty)]])}
+  
+
+  <h3>Directory</h3>${facts([[t.office,esc(cap(t.authority))],...Object.entries(t.posts).map(([k,v])=>[k,esc(v)]),["Inn",t.inn&&!t.lodging?esc(cap(t.inn))+(t.innkeeper?", kept by "+esc(t.innkeeper):""):""],["Spellcasting",t.spells&&esc(cap(and(t.spells)))],["Subordinate to",t.tied_to&&go(t.tied_to)]])}
+  ${t.lodging?`<h3>Recommended lodging</h3><table>${t.lodging.map(([n,at,cost])=>`<tr><td>${esc(cap(n))}${n===t.inn&&t.innkeeper?`<br><span class="guess">Kept by ${esc(t.innkeeper)}</span>`:""}</td><td>${esc(cap(at))}</td><td class="n">${esc(cost)}</td></tr>`).join("")}</table>`:""}
+  <h3>Trade</h3>${facts([["Livelihood",esc(cap(t.lives_on))],["Exports",esc(cap(and(t.sells.map(q=>q.good))))],["Specialties",esc(cap(and(t.specialties.map(q=>q.good))))],["Imports",esc(cap(and(t.buys.map(q=>q.good))))],["Expensive",esc(cap(and(t.dear)))],["Cheap",esc(cap(and(t.cheap)))],["Scarce",esc(cap(and(t.short)))],["Main market",t.market&&`${go(t.market.name)}, ${esc(t.market.days)} ${esc(t.market.way)}${t.market.shut.length?`<br><span class="guess">Closed by snow in ${esc(and(t.market.shut))}</span>`:""}`]])}
+  <h3>Nearest</h3><ul>${t.neighbours.map(n=>`<li class="row">${go(n.name)}<span>${esc(n.days)} ${esc(n.way)}${n.boat?" by boat":""}</span></li>${n.shut.length?`<li class="guess">Closed by snow in ${esc(and(n.shut))}</li>`:""}`).join("")}</ul>
+  ${(l=>l.some(r=>r[1])?`<h3>Geography</h3>${facts(l)}`:"")([["Route",COURSES.flatMap((o,i)=>o.on.has(T.indexOf(t))?`<button class="go" data-course="${i}">${esc(o.name)}</button>`:[]).join("<br>")],["River",t.river?stream(t.river,cap(t.river))+(t.width?`, ${t.width} wide`:""):""],["Crossing",t.crossing?cap(t.crossing):""],["Lake",t.lake&&t.lake!==t.river?stream(t.lake):""],["Workings",esc(t.workings||"")]])}
+`}
+
+const ENDS=[...T,...(A.sites||[]).map(([name,on])=>{const m=W.marks.find(m=>m[0]==="site"&&(m[3]+":").startsWith(name+":"));return{name,on,x:m[1],y:m[2],realm:cap(m[4]),whose:cap(m[4]||'Unclaimed'),under:m[4]||'Unclaimed',population:0,site:1}})];
+(A.beds||[]).forEach((l,i)=>A.edges[i].beds=l);
+const joined=(n,o)=>(ENDS[n].on||[]).flatMap(([off,h,l,near,by])=>l.map(([k,km,one,two])=>({n,off,h,near,by,k,km:Math.min(km,A.edges[k][3]),one,two})));
+const part=(a,b,j,o,lo,hi,u,v)=>{const e=A.edges[j.k],p=(hi-lo)/(e[3]||1),[f,who,rim]=o||[e[5],e[6],e[9]],x=u?.off||0,y=v?.off||0,km=hi-lo+x+y,walk=[...(u?.near||[]),...(v?.near||[]).map(([n,d,o])=>[n,km-d,o])],told=new Set([ENDS[a].name,ENDS[b].name,...walk.map(([n])=>n)]);
+  return Object.assign([a,b,e[2],km,e[4]*p,f,who,[],e[8]*p,rim,0,[...walk,...e[11].filter(([n,d])=>d>=lo&&d<=hi&&!told.has(n)).map(([n,d,o])=>[n,d-lo+x,o])].sort((a,b)=>a[1]-b[1]),e[12],(u?.h||0)+(v?.h||0),x+y,[j.k,lo,hi],(x>y?u:v||u)?.by],{beds:(e.beds||[]).filter(k=>k>=lo&&k<=hi).map(k=>k-lo+x)})};
+const cut=(a,b)=>{const p=joined(a),q=joined(b);return[...p,...q].flatMap(j=>{const e=A.edges[j.k];return[part(e[0],j.n,j,j.one,0,j.km,null,j),part(j.n,e[1],j,j.two,j.km,e[3],j,null)]})
+  .concat(p.flatMap(i=>q.filter(j=>j.k===i.k).map(j=>{const[u,v]=i.km<=j.km?[i,j]:[j,i];return part(u.n,v.n,u,u.two,u.km,v.km,u,v)})))
+  .concat((A.walks||[]).filter(([i,j])=>(i===a||i===b)&&(j<T.length||j===a||j===b)).map(([i,j,km,h,f,who,rim,by,on])=>[i,j,"road",km,0,f,who,[],0,rim,[i,j].flatMap(k=>[ENDS[k].x,ENDS[k].y]),by,0,h,km,0,on]))};
+function along([k,lo,hi],a,b){const e=A.edges[k],l=e[10]?[e[10]]:e[7].map(i=>W.roads[i][1]),p=[];let at=[T[e[0]].x,T[e[0]].y];
+  for(const q of l){const r=[];for(let i=0;i<q.length;i+=2)r.push([q[i],q[i+1]]);const d=c=>Math.hypot(c[0]-at[0],c[1]-at[1]);if(d(r.at(-1))<d(r[0]))r.reverse();p.push(...r);at=r.at(-1)}
+  const s=[0];for(let i=1;i<p.length;i++)s.push(s[i-1]+Math.hypot((p[i][0]-p[i-1][0])*W.km[0],(p[i][1]-p[i-1][1])*W.km[1]));const z=s.at(-1)/(e[3]||1),spot=n=>n<T.length?[]:[[ENDS[n].x,ENDS[n].y]];
+  return[...spot(a),...p.filter((_,i)=>s[i]>=lo*z-1e-6&&s[i]<=hi*z+1e-6),...spot(b)].flat()}
+function plan(a,b,pace,afloat=boat){const N=ENDS.length,L=A.edges.concat(cut(a,b)),D=Array(N).fill(1/0),P=[],S=new Set;D[a]=0;
+  for(;;){let u=-1;for(let i=0;i<N;i++)if(!S.has(i)&&D[i]<1/0&&(u<0||D[i]<D[u]))u=i;if(u<0||u===b)break;S.add(u);
+    for(const e of L){const v=e[0]===u?e[1]:e[1]===u?e[0]:-1;if(v<0||shun>=0&&e[6].includes(shun))continue;const s=when&&e[5]?e[5][when-1]:1,road=e[2]==="road",f=road||e[1]===u?s:Math.min(s,1),c=D[u]+((e[0]===u?e[4]:e[8])/(road?pace:1)+(e[13]||0))*f*(road&&afloat?4:1);if(f&&c<D[v]){D[v]=c;P[v]=[u,e,f]}}}
+  if(D[b]===1/0)return null;const legs=[];for(let v=b;v!==a;v=P[v][0]){const[u,e,f]=P[v],on=e[0]===u;legs.unshift({a:u,b:v,kind:e[2],on:e[12]||e[2],km:e[3],h:(on?e[4]:e[8])*f/(e[2]==="road"?pace:1)+(e[13]||0)*f,way:e[7],rim:e[9],off:e[14]||0,over:e[16]||0,run:e[15]?along(e[15],e[0],e[1]):e[10]||null,by:on?e[11]:e[11].map(([n,k,o])=>[n,e[3]-k,o]).reverse(),beds:on?e.beds||[]:(e.beds||[]).map(k=>e[3]-k)})}return{h:D[b],legs}}
+
+const nights=legs=>{const beds=[],water=[];let at=0;for(const l of legs){for(const k of l.beds)beds.push(at+k/(l.km||1)*l.h);if(l.kind!=="road")water.push([at,at+l.h]);at+=l.h;beds.push(at)}
+  const n={lodged:0,camping:0,aboard:0};for(let t=0;at-t>10.4;){const end=t+8,bed=beds.filter(b=>Math.abs(b-end)<=2.4).sort((a,b)=>Math.abs(a-end)-Math.abs(b-end))[0];n[bed!==undefined?"lodged":water.some(([a,b])=>end>a&&end<b)?"aboard":"camping"]++;t=bed??end}return n};
+const slept=legs=>{const l=Object.entries(nights(legs)).filter(([,n])=>n);return l.length?`About ${l.map(([k,n],i)=>`${n}${i?"":n===1?" night":" nights"} ${k}`).join(", ")}.`:""};
+
+const COURSES=(A.routes||[]).map(([name,,note,via])=>{const was=[when,shun];[when,shun]=[0,-1];const parts=via.slice(1).map((b,i)=>plan(via[i],b,A.travel[0][1],0));[when,shun]=was;const o={name,via,parts,legs:parts.flatMap(p=>p?.legs||[])};o.on=new Set(o.legs.flatMap(l=>[l.a,l.b]));return{...o,mark:["route",,,`${name}: ${note||""}`,,,,,o]}});
+const stages=o=>{const km=p=>p.legs.reduce((n,l)=>n+l.km,0),d=p=>p.h/8,all=f=>o.parts.reduce((n,p)=>n+(p?f(p):0),0);return`<p class="sub">${far(all(km))}, ${all(d).toFixed(0)} days ${[o.legs.some(l=>l.kind==="road")&&esc(A.travel[0][0]),o.legs.some(l=>l.kind!=="road")&&"by boat"].filter(Boolean).join(" and ")}</p>${grid(["From","To","Distance","Days","Nights camping"],o.parts.map((p,i)=>[go(T[o.via[i]].name),go(T[o.via[i+1]].name),p?far(km(p)):"impassable",p?d(p).toFixed(d(p)<10?1:0):"",p?String(nights(p.legs).camping):""]))}`};
+function journeyTab(){const field=(id,v)=>`<div class="pick"><input id="${id}" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-list" autocomplete="off" spellcheck="false" placeholder="Settlement, site or realm" value="${esc(v)}"><ul id="${id}-list" class="idx" role="listbox" hidden></ul></div>`;
+  let r="";route=null;const pace=A.travel[mode][1];const a=ENDS.findIndex(t=>t.name===from),b=ENDS.findIndex(t=>t.name===to),name=n=>T.some(t=>t.name===n)?go(n):W.marks.some(m=>m[0]==="site"&&m[3].split(":")[0]===n)?siteLink(n):"a "+esc(n[0].toLowerCase()+n.slice(1));
+  const afloat=r=>r.legs.reduce((n,l)=>n+(l.kind==="road"?0:l.km),0),other=r=>{const o=boat?null:plan(a,b,pace,1);return o&&afloat(o)>1.3*afloat(r)+30?`<p class="guess">Via navigable water: ${(o.legs.reduce((n,l)=>n+hrs(l),0)/8).toFixed(0)} days (${far(afloat(o))} afloat).</p>`:""},hrs=l=>l.h;
+  if(a>=0&&b>=0&&a!==b){route=plan(a,b,pace);const all=route?route.legs.reduce((n,l)=>n+hrs(l),0):0;r=route?`<p class="big">${(all/8).toFixed(all<80?1:0)} days</p><p class="sub">${far(route.legs.reduce((n,l)=>n+l.km,0))}, eight hours a day, ${[route.legs.some(l=>l.kind==="road")&&esc(A.travel[mode][0]),route.legs.some(l=>l.kind!=="road")&&"by boat"].filter(Boolean).join(" and ")}</p>${slept(route.legs)?`<p class="sub">${slept(route.legs)}</p>`:""}<table>${route.legs.map(l=>`<tr><td>${name(ENDS[l.a].name)} to ${name(ENDS[l.b].name)}${l.by.length?`<br><span class="guess">Via ${l.by.map(([n,k,o])=>`${name(n)}${o?` (${far(o)} off the road)`:""}, ${far(k)}`).join("; ")}</span>`:""}${l.off>=1&&l.off<=l.km-1?`<br><span class="guess">Includes ${far(l.off)} ${["cross-country","by track","of disused road"][l.over]}</span>`:""}${l.rim?`<br><span class="kind">Passes within ${far(l.rim)} of ${esc(A.edge)}</span>`:""}</td><td class="n">${far(l.km)}</td><td>${l.off>l.km-1?["cross-country","track","disused road"][l.over]:esc(l.on)}</td><td class="n">${hrs(l).toFixed(0)} h</td></tr>`).join("")}</table>${other(route)}`:`<p>No passable route connects these two${when?" in "+A.months[when-1][0]:""}${shun>=0?" without entering "+esc(the(A.powers[shun])):""}.</p>`}else if(a>=0&&a===b)r="<p>Origin and destination are the same.</p>";
+  return`<div class="form"><label for="from">From</label>${field("from",from)}<label for="to">To</label>${field("to",to)}${A.travel.length>1?`<label for="mode">Travel</label><select id="mode">${A.travel.map(([n],i)=>`<option value="${i}"${i===mode?" selected":""}>${esc(cap(n))}</option>`).join("")}</select>`:""}<label for="boat">Route</label><select id="boat"><option value="0">Fastest</option><option value="1"${boat?" selected":""}>Prefer navigable water</option></select><label for="when">Season</label><select id="when"><option value="0">Fair season (dry roads)</option>${A.months.map(([m],i)=>`<option value="${i+1}"${i+1===when?" selected":""}>${esc(m)}</option>`).join("")}</select><label for="shun">Avoid</label><select id="shun"><option value="-1">None</option>${A.powers.map((p,i)=>`<option value="${i}"${i===shun?" selected":""}>${esc(p.replace(/^The /,""))}</option>`).join("")}</select></div><div id="way">${r}</div>`}
+const plainer=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[øæß’]/g,c=>({"ø":"o","æ":"ae","ß":"ss","’":"'"})[c]);
+const fits=(t,s)=>{const n=plainer(t.name);return n.startsWith(s)?1:n.includes(" "+s)?2:n.includes(s)?3:plainer(t.under).includes(s)?4:0};
+const found=(q,l=T)=>{const s=plainer(q.trim());return l.map(t=>[t,fits(t,s)]).filter(([,f])=>f).sort((a,b)=>a[1]-b[1]||b[0].population-a[0].population)};
+function offer(i,at=0){const l=$(i.id+"-list"),m=found(i.value,ENDS);l.innerHTML=m.map(([t],k)=>`<li role="option" id="${i.id}-${k}" data-to="${esc(t.name)}" aria-selected="${k===at}">${esc(t.name)}<span class="guess">${esc(t.whose)}</span><span>${t.site?"":t.population<50?"&lt;50":num(t.population)}</span></li>`).join("")||"<li>No matching entries.</li>";l.hidden=false;l.scrollTop=0;i.setAttribute("aria-expanded","true");m.length?i.setAttribute("aria-activedescendant",i.id+"-"+at):i.removeAttribute("aria-activedescendant")}
+function settle(i,n){const l=$(i.id+"-list");l.hidden=true;i.setAttribute("aria-expanded","false");i.removeAttribute("aria-activedescendant");i.value=n;if(document.activeElement===i)i.select();if(n===(i.id==="from"?from:to))return;if(i.id==="from")from=n;else to=n;
+  answer()}
+function answer(){const d=document.createElement("div");d.innerHTML=journeyTab();$("way").replaceWith(d.querySelector("#way"));curl();draw();
+  const b=$("body"),o=b.getBoundingClientRect(),top=$("way").getBoundingClientRect().top-o.top;if(route&&top>o.height*.6)b.scrollTop+=top-o.height*.5}
+const guess=i=>{const v=i.value.trim(),m=found(v,ENDS);return v?(m.find(([t])=>plainer(t.name)===plainer(v))||m.find(([,f])=>f<4)||[{name:i.id==="from"?from:to}])[0].name:""};
+
+const siteLink=n=>`<button class="go" data-mark="${W.marks.findIndex(m=>m[0]==="site"&&m[3].split(":")[0]===n)}">${esc(n)}</button>`;
+
+
+
+function indexTab(){const s=plainer(q.trim()),ways=COURSES.map((o,i)=>({o,i})).filter(({o})=>plainer(o.name).includes(s)),l=found(q).map(([t])=>t),sites=W.marks.map((m,i)=>({m,i})).filter(({m})=>m[0]==="site"&&m[4]!=="ruin"&&!(spanned(m[4])&&!m[3].includes(" "))&&plainer(m[3].split(":")[0]).includes(s)).sort((a,b)=>a.m[3].replace(/^The /,"").localeCompare(b.m[3].replace(/^The /,""))),dead=W.marks.map((m,i)=>({m,i})).filter(({m})=>m[4]==="ruin"&&plainer(m[3].split(":")[0]).includes(s)).sort((a,b)=>(b.m[5]||0)-(a.m[5]||0));
+
+  const wet=k=>W.waters.filter(o=>o.kind===k&&plainer(o.name).includes(s)).sort(byName),rivers=wet("river"),lakes=wet("lake");
+  const mine=s?pins.filter(p=>loose(p)&&plainer(title(p)).includes(s)):[],land=s?W.zones.filter(z=>(z[1]||z[2])&&plainer(z[0]).includes(s)):[],ground=s?R.filter(r=>[r.name,...r.realms].some(n=>plainer(n).includes(s))):R;
+  return`<input id="find" type="search" aria-label="Find" placeholder="Settlement, site or realm" value="${esc(q)}">${mine.length?`<h3 style="margin-top:8px">Pins</h3><ul class="mine">${mine.map(p=>`<li class="row"><button class="go" data-pinned="${esc(p.id)}">${esc(title(p))}</button><span class="guess">${esc(whereabouts(p))}</span></li>`).join("")}</ul>`:""}<ul id="list" class="idx" style="margin-top:6px">${l.map(t=>`<li>${go(t.name)}<span class="guess">${esc(t.whose)}</span><span>${t.population<50?"&lt;50":num(t.population)}</span></li>`).join("")||(dead.length||sites.length||ways.length||land.length||ground.length||rivers.length||lakes.length||mine.length?"":"<li>No matching entries.</li>")}</ul>${ways.length?`<h3>Routes</h3><ul>${ways.map(({o,i})=>`<li class="row"><button class="go" data-course="${i}">${esc(o.name)}</button><span>${far(o.legs.reduce((n,l)=>n+l.km,0))}</span></li>`).join("")}</ul>`:""}${rivers.length?`<h3>Rivers</h3>${waterList(rivers)}`:""}${lakes.length?`<h3>Lakes</h3>${waterList(lakes)}`:""}${sites.length?`<h3>Sites</h3><ul>${sites.map(({m,i})=>`<li class="row"><button class="go" data-mark="${i}">${esc(m[3].split(":")[0])}</button><span>${esc(m[4]==="site"?"":cap(m[4]))}</span></li>`).join("")}</ul>`:""}${dead.length?`<h3>Ruins &amp; abandoned</h3><ul>${dead.map(({m,i})=>`<li class="row"><button class="go" data-mark="${i}">${esc(m[3].split(":")[0])}</button><span>${m[5]?"formerly "+num(+m[5].toPrecision(2)):esc((m[6]||[]).find(r=>r[0]==="Kind")?.[1]||"Lost")}</span></li>`).join("")}</ul>`:""}${ground.length||land.length?`<h3>Regions</h3>${s?`<ul>${ground.map(r=>`<li>${area(r.name)}</li>`).join("")}</ul>`:tree()}<ul>${land.map(([n,,note])=>`<li><b>${esc(cap(n.replace(/^the /i,"")))}</b>${note?" "+link(note):""}</li>`).join("")}</ul>`:""}`}
+
+let pins=[],held="",draft=null,aim=null,safe=null,state="Loading…",fault="",shut="";
+const TEXT=["name","when","note"],WHERE=["sheet","x","y"],PARTS=[["name"],["when"],["note"],WHERE],doing=new Map,missed=new Map,
+  differ=(k,a,b)=>k.some(k=>!Object.is(a[k],b[k])),some=(o,k)=>Object.fromEntries(k.map(k=>[k,o[k]])),opened=p=>p.id===held||p.id===draft?.id;
+const unsaved=()=>!!draft&&(draft.base?PARTS.some(k=>differ(k,draft,draft.base)):TEXT.some(k=>draft[k]));
+const LOCAL="pins:"+W.name+(A.players?":players":""),crc=s=>{let c=-1;for(const b of new TextEncoder().encode(s)){c^=b;for(let i=8;i--;)c=c>>>1^(c&1?0xEDB88320:0)}return(~c>>>0).toString(16)},today=s=>A.renamed[crc(s)]??s,
+  tidy=(id,d)=>({id,name:String(d?.name??""),note:String(d?.note??""),when:String(d?.when??""),place:today(String(d?.place??"")),sheet:today(String(d?.sheet??"world")),x:+d?.x,y:+d?.y,made:String(d?.made??"")});
+const known=n=>!!n&&(T.some(t=>t.name===n)||W.marks.some(m=>m[3].split(":")[0]===n)),loose=p=>!known(p.place);
+const page=id=>id==="world"?W:[...A.near,...A.plans].find(s=>s.id===id);
+const spotOf=n=>{const t=T.find(t=>t.name===n);if(t)return[t.x,t.y];const m=W.marks.find(m=>m[3].split(":")[0]===n);return m?[m[1],m[2]]:[50,50]};
+const tie=s=>{const p=[...s.spots,...s.poi].find(p=>p.name===s.name);return[...spotOf(s.name),p?p.x:50,p?p.y:50]};
+const outward=(s,x,y)=>{const[X,Y,a,b]=tie(s);return[X+(x-a)*s.km/W.km[0],Y+(y-b)*s.km/W.km[1]]},inward=(s,x,y)=>{const[X,Y,a,b]=tie(s);return[a+(x-X)*W.km[0]/s.km,b+(y-Y)*W.km[1]/s.km]};
+const pinned=()=>{const l=pins.filter(p=>p.id!==draft?.id&&loose(p));if(draft&&!draft.place)l.push(draft);
+  return l.flatMap(p=>{const s=page(p.sheet);if(!s||!isFinite(p.x+p.y))return[];if(s===sheet)return[[p,p.x,p.y]];if(s.plan||sheet.plan)return[];const[x,y]=s===W?inward(sheet,p.x,p.y):sheet===W?outward(s,p.x,p.y):inward(sheet,...outward(s,p.x,p.y));return x<0||y<0||x>100||y>100?[]:[[p,x,y]]})};
+const POINTS=["north","northeast","east","southeast","south","southwest","west","northwest"];
+const whereabouts=p=>{const s=page(p.sheet);if(!s||!isFinite(p.x+p.y))return"No longer on the map";if(s.plan)return s.name+" street plan";const[x,y]=s===W?[p.x,p.y]:outward(s,p.x,p.y);
+  const[d,t]=T.map(t=>[Math.hypot((t.x-x)*W.km[0],(t.y-y)*W.km[1])/100,t]).sort((a,b)=>a[0]-b[0])[0];return d<.8?"At "+t.name:`${far(d)} ${POINTS[Math.round(Math.atan2(x-t.x,t.y-y)/Math.PI*4+8)%8]} of ${t.name}`};
+const title=p=>loose(p)?p.name||p.place||"Pin":p.place;
+const writing=()=>safe&&!shut;
+const notes=n=>`<div id="notes" data-of="${esc(n)}">${jotted(n)}</div>`,jotted=n=>{const mine=pins.filter(p=>p.place===n),plan=A.plans.filter(s=>s.name===n).map(s=>s.id),on=pins.filter(p=>loose(p)&&plan.includes(p.sheet));
+  return`${mine.map(p=>`<div class="note"><p class="memo">${p.when?`<b>${esc(p.when)}.</b> `:""}${link(p.note,n)}</p>${writing()?`<button class="go" data-pin-do="edit" data-id="${esc(p.id)}">Edit</button>`:""}</div>`).join("")}${on.length?`<p class="mine">Pins: ${on.map(p=>`<button class="go" data-pinned="${esc(p.id)}">${esc(title(p))}</button>`).join(", ")}</p>`:""}${writing()?`<p><button class="go" data-note="${esc(n)}">Add a note</button></p>`:""}`};
+function pinsTab(){
+  if(draft)return`<h2 class="mine">${esc(draft.place||(draft.base?"Edit pin":"New pin"))}</h2><p class="sub">${esc(draft.place?"":whereabouts(draft))}</p><div class="form">${draft.place?"":`<label for="pn">Name</label><input id="pn" type="text" maxlength="80" autocomplete="off">`}<label for="pw">Date</label><input id="pw" type="text" maxlength="60" autocomplete="off"><label for="pt" style="align-self:start;padding-top:5px">Note</label><textarea id="pt" rows="7" maxlength="8000"></textarea></div>
+    <div id="word" role="alert">${word()}</div><p class="acts"><button class="act" id="keep" data-pin-do="save"${doing.has(draft.id)?" disabled":""}${writing()?"":" hidden"}>Save</button><button class="act plain" data-pin-do="cancel">Cancel</button>${draft.place&&draft.base&&writing()?`<button class="act plain" data-pin-do="remove" data-id="${esc(draft.id)}">Delete</button>`:""}</p>`;
+  const p=pins.find(p=>p.id===held);
+  if(p)return`<p><button class="go" data-pinned="">All pins</button></p><h2 class="mine">${esc(title(p))}</h2><p class="sub mine">${esc([p.when,whereabouts(p)].filter(Boolean).join(". "))}</p>${p.note?`<p class="memo">${link(p.note)}</p>`:""}<div role="alert">${word()}</div>${writing()?`<p class="acts"><button class="act" data-pin-do="edit" data-id="${esc(p.id)}">Edit</button>${[["move","Move"],["remove","Delete"]].map(([k,n])=>`<button class="act plain" data-pin-do="${k}" data-id="${esc(p.id)}"${doing.has(p.id)?" disabled":""}>${n}</button>`).join("")}</p>`:""}`;
+  const l=[...pins].sort((a,b)=>b.made.localeCompare(a.made));
+  return`<div role="alert">${word()}${[...missed.values()].map(m=>`<p class="kind">${esc(m.who)}: ${esc(m.say[0].toLowerCase()+m.say.slice(1))}</p>`).join("")}</div>${state?`<p class="sub">${esc(state)}</p>`:""}${l.length?`<ul class="mine">${l.map(p=>`<li><div class="row">${loose(p)?`<button class="go" data-pinned="${esc(p.id)}">${esc(title(p))}</button>`:go(p.place)===esc(p.place)?siteLink(p.place):go(p.place)}<span class="guess">${esc(p.when)}</span></div><span class="guess">${esc(loose(p)?whereabouts(p):p.note.length>90?p.note.slice(0,88).trimEnd()+"…":p.note)}</span></li>`).join("")}</ul>`:state?"":`<p>No pins yet.${writing()?" Press Pin, then click the map.":""}</p>`}`}
+function goPlace(n){if(sheet!==W)open();const t=T.find(t=>t.name===n);pick=t||null;spot=null;mark=t?null:W.marks.find(m=>m[3].split(":")[0]===n)||null;held="";tab="Place"}
+function filled(){if(tab!=="Pins"||!draft)return;for(const[i,k]of[["pn","name"],["pw","when"],["pt","note"]])if($(i)&&$(i).value!==draft[k])$(i).value=draft[k]}
+const word=()=>`${doing.has(draft?.id||held)?`<p class="sub">${doing.get(draft?.id||held).say}</p>`:fault||draft&&shut?`<p class="kind">${esc(fault||shut)}</p>`:""}${draft?.theirs?`<p class="guess">Theirs:</p><p class="memo">${esc(draft.theirs)}</p>`:""}`;
+function said(){if(tab==="Pins"&&draft&&$("word")){$("word").innerHTML=word();$("keep").disabled=doing.has(draft.id);$("keep").hidden=!writing();filled()}else if(tab==="Pins")panel(true);stash()}
+function stash(){const wait=unsaved(),b=document.querySelector("[data-tab=Pins]"),mark=wait||missed.size>0;b?.classList.toggle("wait",mark);mark?b?.setAttribute("aria-label",wait?"Pins, one not saved":"Pins, a change was not saved"):b?.removeAttribute("aria-label");try{wait?sessionStorage.setItem(LOCAL+":draft",JSON.stringify(draft)):sessionStorage.removeItem(LOCAL+":draft")}catch{}}
+function aimed(on){if(aim?.key&&!on)(aim.from?.isConnected?aim.from:cv).focus();aim=on;$("pin").setAttribute("aria-pressed",!!on);cv.classList.toggle("aim",!!on);$("read").classList.toggle("tell",!!on);$("read").textContent=!on?"":on.key?"Arrow keys move the map. Enter places the pin.":"Click to place the pin.";if(on?.key)cv.focus();draw()}
+function form(s){tab="Pins";held="";fault=s||"";panel();($("pn")||$("pt")).focus()}
+const waits=id=>{if(!unsaved()||draft.id===id)return false;form("Save or cancel this first.");return true};
+function begin(d){if(waits(d.id))return;if(!unsaved())draft={...d};form()}
+const fresh=o=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:"",note:"",when:"",place:"",made:"",base:null,...o});
+function drop(x,y){const old=aim?.id;aimed(null);x=Math.max(0,Math.min(100,+x.toFixed(3)));y=Math.max(0,Math.min(100,+y.toFixed(3)));const here={sheet:sheet.id,x,y};
+  if(old&&draft?.id!==old){const p=pins.find(p=>p.id===old);if(p)write(old,"moved",()=>safe.change(old,p.place?{...here,place:"",name:p.name||p.place}:here));else{held="";fault=LOST;said()}}
+  else if(draft&&(old||!draft.base&&!draft.place)){Object.assign(draft,here);form()}else begin(fresh(here))}
+const READER="Read-only access: pins cannot be modified.",LOST="This pin was deleted by another user.",AGAIN=LOST+" Save again to restore it.";
+const full=e=>["QuotaExceededError","NS_ERROR_DOM_QUOTA_REACHED"].includes(e?.name),refused=(e,how)=>e?.code==="quota_exceeded"||full(e)?`Not ${how}: pin storage quota reached.`:`Not ${how}. Try again.`;
+async function write(id,how,job,after=()=>{}){if(doing.has(id))return;const turn={say:how==="deleted"?"Deleting…":"Saving…"},who=title(pins.find(p=>p.id===id)||draft||{}),
+    miss=s=>{if(how!=="saved")missed.set(id,{who,say:s})},tell=s=>{if(opened({id}))fault=s;else miss(s);said()};doing.set(id,turn);missed.delete(id);fault="";said();
+  const late=setTimeout(()=>{doing.delete(id);tell(`${how==="deleted"?"Deletion":"Save"} timed out; storage did not respond.`)},10000);let e=null;
+  try{const p=await job();if(p)pins=[...pins.filter(q=>q.id!==id),p]}catch(x){e=x||{}}
+  clearTimeout(late);if(doing.get(id)===turn)doing.delete(id);else if(e&&doing.has(id))return;
+  if(!e){missed.delete(id);if(opened({id}))fault="";after();return arrive(pins)}
+  if(e.code==="gone"){pins=pins.filter(p=>p.id!==id);if(draft?.id===id){draft.last=draft.base;draft.base=null}return tell(draft?.id===id?AGAIN:LOST)}
+  if(e.code==="invalid_argument"){if(held===id)fault=READER;else if(!opened({id}))miss(READER.replace("saved",how));return close(READER)}
+  tell(refused(e,how))}
+function rebase(p,from){for(const k of PARTS)if(!differ(k,draft,from))Object.assign(draft,some(p,k));draft.base=p}
+function adopt(){const p=!draft.base&&pins.find(p=>p.id===draft.id);if(p)draft.base={...p,...draft.last}}
+function caught(){if(!draft?.back||doing.has(draft.id)||document.activeElement?.closest(".form"))return;adopt();const p=draft.base&&pins.find(p=>p.id===draft.id);if(p&&(!unsaved()||!PARTS.some(k=>differ(k,draft,p))))leave(p.id,p.place)}
+function leave(id,place){const seen=tab==="Pins";draft=null;fault="";if(seen){if(known(place))goPlace(place);else{held=id;tab="Pins"}panel()}}
+function keepDraft(){const d=draft;d.theirs="";if((d.base||d.back&&d.last)&&state){fault=state;return said()}
+  adopt();const old=d.base,now=old&&pins.find(p=>p.id===d.id),sent=some(d,PARTS.flat());
+  if(old&&!now){d.last=old;d.base=null;fault=AGAIN;return said()}
+  const part=PARTS.filter(k=>!old||differ(k,d,old)),both=old?part.filter(k=>differ(k,now,old)&&differ(k,now,d)):[];
+  if(both.length){fault=`Another user has changed the ${and(both.map(k=>k===WHERE?"position":k[0]==="when"?"date":k[0]))} meanwhile. Save again to keep yours.`;rebase(now,old);d.theirs=both.map(k=>k===WHERE?whereabouts(now):now[k[0]]).join("\n");return said()}
+  if(!part.length)return leave(d.id,d.place);if(!old)d.last=sent;
+  write(d.id,"saved",()=>old?safe.change(d.id,some(d,part.flat())):safe.set(d.id,{...sent,place:d.place,made:d.made||new Date().toISOString()}),()=>{
+    if(draft?.id!==d.id)return;const p=pins.find(p=>p.id===d.id);if(p&&PARTS.some(k=>differ(k,draft,sent))){rebase(p,sent);fault="Saved, except for your latest changes."}else leave(d.id,d.place)})}
+function losePin(id){write(id,"deleted",()=>safe.drop(id),()=>{pins=pins.filter(p=>p.id!==id);if(held===id)held="";if(draft?.id===id){const at=draft.place;held="";leave("",at)}})}
+function goPin(id){if(waits(id))return;if(draft?.id===id&&unsaved())return form();const p=pins.find(p=>p.id===id);held=id;draft=null;fault=missed.get(id)?.say||"";missed.delete(id);tab="Pins";if(p){const s=page(p.sheet);if(s){if(s!==sheet)open(s===W?"":s.id);view.x=p.x;view.y=p.y;view.k=Math.max(view.k,s===W?3.2:s.plan?3:1.8)}}panel()}
+function arrive(l){pins=l;caught();stash();keys();$("pin").hidden=!!shut;const n=$("notes");if(tab==="Pins")said();else if(n&&tab==="Place")steady(()=>{n.outerHTML=notes(n.dataset.of);curl()});else if(tab==="Index"&&document.activeElement?.id!=="find")panel(true);draw()}
+function close(why){shut=why;if(aim)aimed(null);arrive(pins)}
+(async()=>{await null;const host=window.claude,list=o=>Object.entries(o).map(([i,d])=>tidy(i,d)),stop=(s,why)=>{clearTimeout(slow);safe=null;state=s;close(why||"Not saved. Copy your text, then reopen the atlas.")};let slow;
+  if(!host?.use){const read=()=>{try{return JSON.parse(localStorage.getItem(LOCAL)||"{}")}catch{return{}}},put=(i,d)=>{const o={...read(),[i]:d};localStorage.setItem(LOCAL,JSON.stringify(o));return tidy(i,d)};pins=list(read());
+    try{localStorage.setItem(LOCAL+":try","1");localStorage.removeItem(LOCAL+":try")}catch(e){if(!full(e)||!localStorage.length)return stop("Browser storage is unavailable; pins cannot be saved.","Not saved. Browser storage is unavailable.")}
+    safe={set:async(i,d)=>put(i,d),change:async(i,d)=>{const o=read()[i];if(!o)throw{code:"gone"};return put(i,{...o,...d})},drop:async i=>{const o=read();delete o[i];localStorage.setItem(LOCAL,JSON.stringify(o))}};
+    addEventListener("storage",e=>{if(e.key===LOCAL||e.key===null)arrive(list(read()))});state="";return arrive(pins)}
+  slow=setTimeout(()=>{state="Pins have not loaded.";arrive(pins)},10000);
+  (async()=>{if(await(await host.use("user"))?.can?.("data.write")===false&&!shut)close(READER)})().catch(()=>{});
+  try{const db=await host.use("db");if(!db)return stop("Sign in to load pins.");
+    const all=db.collection("pins"),as=(i,d)=>tidy(i,{...pins.find(p=>p.id===i),...d});
+    safe={set:async(i,d)=>{await all.doc(i).set(d);return as(i,d)},drop:async i=>{await all.doc(i).delete()},
+      change:async(i,d)=>{const r=all.doc(i);try{await r.update(d)}catch(e){if(e?.code==="invalid_argument"&&!(await r.get()).exists)throw{code:"gone"};throw e}return as(i,d)}};
+    all.onSnapshot(q=>{if(!q.metadata.fromCache){clearTimeout(slow);state=""}arrive(q.docs.map(d=>tidy(d.id,d.data())))},()=>stop("Connection to pin storage lost. Reopen the atlas to retry."))}catch{stop("Pins could not be loaded.")}})();
+const tabs={Place:placeTab,Journey:journeyTab,Pins:pinsTab,Index:indexTab};
+const curl=(on=$("body"))=>{const w=document.createTreeWalker(on,4);for(let n;n=w.nextNode();)if(n.parentNode.tagName!=="OPTION"&&/['"]/.test(n.data))n.data=n.data.replace(/(^|[\s(])"/g,"$1“").replace(/"/g,"”").replace(/(^|[\s(“])'/g,"$1‘").replace(/'/g,"’")};
+
+let here=null;const trail=[],leaf=()=>[sheet===W?"":sheet.id,pick?pick.name:mark?mark[0]+mark[3]:"",spot?spot.name:""].join("|");
+const mind=()=>{if(here){here.view={...view};here.scroll=$("body").scrollTop;here.layer=layer}};for(const k of["click","pointerup"])addEventListener(k,mind,true);
+const called=s=>s.tab!=="Place"?s.tab:s.spot?cap(s.spot.name):s.sheet!==W?(s.sheet.plan?"Streets of ":"Environs of ")+s.sheet.name:s.pick?s.pick.name:s.mark?s.mark[3].split(": ")[0]:W.name;
+function crumbs(){const n=sheet!==W?sheet.name:pick?pick.name:mark?mark[3].split(":")[0]:"",wet=sheet===W&&!pick&&mark?.[10],t=!wet&&T.find(t=>t.name===n),r=sheet===W&&!pick&&mark?.[9],l=[];if(!n)return l;
+  for(let o=R.find(r?o=>o.name===r.within:t?o=>o.name===t.region:o=>(sheet!==W||mark[0]==="site")&&o.sites.includes(n));o;o=R.find(p=>p.name===o.within))l.unshift(area(o.name));
+  l.unshift(`<button class="go" data-home="1">${esc(W.name)}</button>`);if(sheet!==W)l.push(t?`<button class="go" data-page="${esc(n)}">${esc(n)}</button>`:W.marks.some(m=>m[0]==="site"&&m[3].split(":")[0]===n)?siteLink(n):esc(n));if(spot)l.push('<button class="go" data-spot="">Environs</button>');return l}
+function path(){const l=tab==="Place"?crumbs():[],s=trail.at(-1),to=s?`Back to ${esc(called(s))}`:"Back";
+  $("trail").innerHTML=tab==="Place"&&(s||l.length)?`<button id="prev" aria-label="${to}" title="${to}"${s?"":" disabled"}><svg width="18" height="16" aria-hidden="true"><path d="M8 2L2 8l6 6M2.500 8H17" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><ol>${l.map(c=>`<li>${c}</li>`).join("")}</ol>`:"";curl($("trail"))}
+function back(){const s=trail.pop();if(!s)return;if(sheet!==s.sheet)open(s.sheet===W?"":s.sheet.id);({tab,pick,mark,spot,story}=s);view={...s.view};here=s;panel();$("body").scrollTop=s.scroll}
+function panel(keep){const y=$("body").scrollTop,now=leaf();if(here&&here.leaf!==now)trail.push(here);if(here)try{history.replaceState(null,"",pick?"#"+pick.id:"#")}catch{}here={leaf:now,tab,sheet,pick,mark,spot,story,layer,view:{...view},scroll:0};steady(()=>{path();$("tabs").innerHTML=Object.keys(tabs).map(t=>`<button role="tab" data-tab="${t}" aria-selected="${t===tab}">${t}</button>`).join("");$("body").innerHTML=tabs[tab]();curl();filled()});
+  if(adrift&&document.activeElement===document.body){const h=$("body").querySelector("h2,h3")||$("body");h.tabIndex=-1;h.focus({preventScroll:true})}adrift=false;$("body").scrollTop=keep?y:0;if(tab!=="Journey")route=tab==="Place"&&!pick&&mark?.[8]||null;stash();draw()}
+
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(b.id==="pin"){if(!writing()){tab="Pins";return panel()}if(!aim&&draft&&(draft.base||draft.place||doing.has(draft.id))&&waits())return;return aimed(aim?null:{id:draft&&!draft.base&&!draft.place?draft.id:"",key:!e.detail,from:b})}if(aim)aimed(null);
+  if(d.pinDo){const p=pins.find(p=>p.id===d.id),k=d.pinDo;if(k==="save"){if(!draft)return;const lack=draft.place?!draft.note.trim()&&["Enter a note.","pt"]:!draft.name.trim()&&["Enter a name for the pin.","pn"];if(lack){fault=lack[0];said();$(lack[1]).focus()}else keepDraft()}
+    else if(k==="cancel"){const n=draft?.place;held=draft?.base&&!n?draft.id:"";draft=null;fault="";if(known(n))goPlace(n);panel()}else if(k==="edit"&&p)begin({...p,base:p});else if(k==="move"&&p)aimed({id:p.id,key:!e.detail,from:b});else if(k==="remove"){if(b.dataset.sure)losePin(d.id);else{b.dataset.sure=1;b.textContent="Confirm delete"}}return}
+  if(d.pinned!==undefined){if(d.pinned)goPin(d.pinned);else{held="";fault="";panel()}return}
+  if(d.note){const[x,y]=spotOf(d.note);return begin(fresh({place:d.note,sheet:"world",x,y}))}
+  if(b.id==="prev")return back();if(d.home){if(sheet!==W)open();else whole();pick=mark=spot=null;tab="Place";return panel()}
+  if(d.tab){if(tab==="Pins"){fault="";if(!draft&&!held)missed.clear()}tab=d.tab;held="";if(tab!=="Place"&&tab!=="Pins"&&sheet!==W)open();panel()}else if(d.go)show(d.go);else if(d.region)showRegion(d.region);else if(d.water)showWater(W.waters[+d.water]);else if(d.page){open();show(d.page)}else if(d.course){if(sheet!==W)open();else whole();pick=null;mark=COURSES[+d.course].mark;tab="Place";panel()}else if(d.mark){const m=W.marks[+d.mark];if(sheet!==W)open();pick=null;mark=m;tab="Place";view.x=m[1];view.y=m[2];view.k=Math.max(view.k,2.6);panel()}else if(d.layer){layer=d.layer;chrome();draw()}else if(d.back){const n=sheet.name;open();show(n);panel()}
+  else if(d.pin){const m=sheet.marks[+d.pin];view.x=m.at[0];view.y=m.at[1];view.k=Math.max(view.k,4);draw()}
+  else if(d.near){open(d.near);tab="Place";panel()}else if(d.spot===""){spot=null;whole();panel()}else if(d.spot){spot=[...sheet.poi,...sheet.spots].find(p=>p.name===d.spot);panel();if(spot){view.x=spot.x;view.y=spot.y;view.k=Math.max(view.k,1.8);draw()}}});
+$("body").addEventListener("change",e=>{const i=e.target.id;if(i==="month"){month=+e.target.value;$("days").innerHTML=days(pick);return}if(i==="mode")mode=+e.target.value;else if(i==="when")when=+e.target.value;else if(i==="shun")shun=+e.target.value;else if(i==="boat")boat=+e.target.value;else return;answer()});
+const ends=e=>e.target.id==="from"||e.target.id==="to"?e.target:null;
+$("body").addEventListener("focusin",e=>{const i=ends(e);if(i){i.select();if(!i.value)offer(i)}});
+$("body").addEventListener("focusout",e=>{const i=ends(e);if(i&&i.isConnected)settle(i,guess(i))});
+$("body").addEventListener("pointerdown",e=>{if(e.target.closest(".pick ul")&&e.pointerType!=="touch")e.preventDefault()});
+$("body").addEventListener("mousedown",e=>{if(e.target.closest(".pick ul"))e.preventDefault()});
+$("body").addEventListener("click",e=>{const o=e.target.closest("[data-to]"),i=o?o.closest(".pick").firstChild:ends(e);if(o)chosen(i,o.dataset.to);else if(i&&$(i.id+"-list").hidden){i.select();if(!i.value)offer(i)}});
+function chosen(i,n){settle(i,n);if(i.id==="from"&&!to)$("to").focus();else if(from&&to&&matchMedia("(pointer:coarse)").matches)i.blur()}
+$("body").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.target.id==="pn"||e.target.id==="pw"))return $("body").querySelector("[data-pin-do=save]").click();const i=ends(e);if(!i)return;const l=$(i.id+"-list"),o=[...l.querySelectorAll("[data-to]")],k=o.findIndex(x=>x.getAttribute("aria-selected")==="true");
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(l.hidden)return offer(i);if(!o.length)return;const n=(k+(e.key==="ArrowDown"?1:o.length-1))%o.length;o[k].setAttribute("aria-selected","false");o[n].setAttribute("aria-selected","true");o[n].scrollIntoView({block:"nearest"});i.setAttribute("aria-activedescendant",o[n].id)}
+  else if(e.key==="Enter"){if(!l.hidden&&o[k])chosen(i,o[k].dataset.to)}else if(e.key==="Escape"&&!l.hidden){e.preventDefault();settle(i,i.id==="from"?from:to)}});
+$("body").addEventListener("input",e=>{const k={pn:"name",pw:"when",pt:"note"}[e.target.id];if(k&&draft){draft[k]=e.target.value;stash();return draw()}if(ends(e))return offer(e.target);if(e.target.id!=="find")return;q=e.target.value;panel(true)});
+
+$("in").onclick=()=>zoom(1.5);$("out").onclick=()=>zoom(1/1.5);$("home").onclick=whole;
+cv.addEventListener("wheel",e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0016),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+cv.addEventListener("keydown",e=>{if(aim&&e.key==="Enter")return drop(view.x,view.y);const s=8/view.k,m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];if(m){view.x+=m[0];view.y+=m[1];e.preventDefault();draw()}else if("+=".includes(e.key))zoom(1.4);else if(e.key==="-")zoom(1/1.4)});
+const P=new Map;let moved=0;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);P.set(e.pointerId,[e.clientX,e.clientY]);if(P.size===1)moved=0;cv.classList.add("drag")});
+cv.addEventListener("pointermove",e=>{const r=cv.getBoundingClientRect(),X=e.clientX-r.left,Y=e.clientY-r.top,o=P.get(e.pointerId);
+  if(!o){if(sheet===W&&!aim&&G.ready){const[a,b]=at(X,Y);const o=waterAt(X,Y,7);$("read").textContent=(o?.paths?o.name+" (river). ":"")+(sample(a,b)||(W.fading?"Past "+A.edge+".":"Void."))}return}
+  const n=[e.clientX,e.clientY];if(P.size===2){const other=[...P].find(([i])=>i!==e.pointerId)[1],l=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);zoom(l(n,other)/Math.max(1,l(o,other)),(n[0]+other[0])/2-r.left,(n[1]+other[1])/2-r.top);moved=99}
+  else{busy();const s=base()*view.k;view.x-=(n[0]-o[0])/s;view.y-=(n[1]-o[1])/s/ratio();moved+=Math.abs(n[0]-o[0])+Math.abs(n[1]-o[1]);draw()}P.set(e.pointerId,n)});
+const up=e=>{const had=P.delete(e.pointerId);cv.classList.remove("drag");if(!had||e.type!=="pointerup"||moved>6||P.size)return;const r=cv.getBoundingClientRect(),X=e.clientX-r.left,Y=e.clientY-r.top;if(aim)return drop(...at(X,Y));
+  const tip=pinned().map(([p,x,y])=>{const[a,b]=px(x,y);return[Math.hypot(a-X,b-12-Y),p]}).sort((a,b)=>a[0]-b[0])[0];if(tip&&tip[0]<13&&tip[1]!==draft){if(waits(tip[1].id))return;const id=held=tip[1].id;draft=null;fault=missed.get(id)?.say||"";missed.delete(id);tab="Pins";return panel()}
+  const sign=signs.find(([l])=>l.some(b=>X>b[0]&&X<b[2]&&Y>b[1]&&Y<b[3]));if(sign){const o=W.waters.find(o=>o.name===sign[1]);if(o)return showWater(o,sheet!==W)}
+  const near=l=>l.map(t=>{const[a,b]=px(t.x,t.y);return[Math.hypot(a-X,b-Y),t]}).sort((a,b)=>a[0]-b[0])[0];
+  if(sheet===W){const n=near(T),m=view.k>1.5&&near(W.marks.map(m=>({x:m[1],y:m[2],m})));if(m&&m[0]<14&&!(n&&(n[0]<=m[0]||n[0]<12&&spanned(m[1].m[4])))){pick=null;mark=m[1].m;tab="Place";panel()}else if(n&&n[0]<20)show(n[1].name,false);else if(waterAt(X,Y,12))showWater(waterAt(X,Y,12),false)}else{const n=near([...sheet.poi,...sheet.spots]);if(n&&n[0]<24){spot=n[1];panel();draw()}}};
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+addEventListener("claude:export",e=>e.detail.setRows("#list",T.map(t=>({Settlement:t.name,Realm:t.realm||"",People:t.population}))));
+try{draft=JSON.parse(sessionStorage.getItem(LOCAL+":draft"));if(draft)draft.back=1}catch{}
+addEventListener("beforeunload",e=>{if(unsaved())e.preventDefault()});
+chrome();panel();document.fonts?.ready.then(draw);
+addEventListener("keydown",e=>{if(e.key==="Escape"){$("key").open=false;if(aim)aimed(null)}});cv.addEventListener("pointerdown",()=>{$("key").open=false});$("key").addEventListener("toggle",draw);
+const visit=()=>{const t=T.find(t=>t.id===today(location.hash.slice(1)));if(t){if(sheet!==W)open();show(t.name)}};addEventListener("hashchange",visit);visit();
+}
+</script>
+</body>
+</html>
