@@ -361,7 +361,7 @@ function placeTab(){
   if(!pick&&mark?.[9])return regionPage(mark[9]);if(!pick&&mark?.[10])return waterPage(mark[10]);
   if(!pick&&mark){const say=mark[3],i=say.indexOf(": "),n=i<0?say:say.slice(0,i),rest=i<0?"":say.slice(i+2),[note]=[rest];return`<h2>${esc(n)}</h2>${note?`<p style="margin-top:12px">${link(note)}</p>`:""}${mark[8]?stages(mark[8]):rows(mark[6]||[])}${mark[0]==="site"&&(!spanned(mark[4])||n.includes(" "))?notes(n):""}${A.near.filter(o=>o.name===n).map(o=>`<p class="acts"><button class="act" data-near="${esc(o.id)}">Vicinity</button></p>`).join("")}`}
   if(!pick)return`<h2>${esc(W.name)}</h2>${R.length?"<h3>Regions</h3>"+tree()+"<h3>Towns</h3>":""}<ul style="margin-top:${R.length?0:12}px">${T.filter(t=>t.pinned).map(t=>`<li class="row">${go(t.name)}<span>${head(t.population)}</span></li>`).join("")}</ul>${W.waters.length?`<h3>Main rivers</h3>${waterList(W.waters.filter(o=>o.paths&&o.broad).sort((a,b)=>b.long-a.long).slice(0,12))}<h3>Lakes</h3>${waterList(W.waters.filter(o=>o.box).sort((a,b)=>b.long*b.wide-a.long*a.wide))}`:""}`;
-  const t=pick,plans=[...A.near,...A.plans].filter(n=>n.name===t.name).map(n=>`<button class="act" data-near="${esc(n.id)}">${n.plan?"Street plan":"Vicinity"}</button>`).join("");
+  const t=pick,plans=[...A.near,...A.plans].filter(n=>n.name===t.name).map(n=>`<button class="act" data-near="${esc(n.id)}">${n.plan?"Street map":"Vicinity"}</button>`).join("");
   return`<h2>${esc(t.name)}</h2><p class="sub">${kind(t)}</p>
   ${t.note?`<p>${link(t.note,t.name)}</p>`:""}${notes(t.name)}
   ${plans?`<p class="acts">${plans}</p>`:""}<h3>Population</h3><p class="pops">${[["Local",t.population],["Outlying",!t.unmapped&&t.countryside],["Regional",!t.unmapped&&t.beyond]].filter(r=>r[1]).map(([k,v])=>`<span>${k} <b>${head(v)}</b></span>`).join("")}${t.unmapped?"<span>Surrounding territory unsurveyed</span>":""}</p>
@@ -437,7 +437,7 @@ const outward=(s,x,y)=>{const[X,Y,a,b]=tie(s);return[X+(x-a)*s.km/W.km[0],Y+(y-b
 const pinned=()=>{const l=pins.filter(p=>p.id!==draft?.id&&loose(p));if(draft&&!draft.place)l.push(draft);
   return l.flatMap(p=>{const s=page(p.sheet);if(!s||!isFinite(p.x+p.y))return[];if(s===sheet)return[[p,p.x,p.y]];if(s.plan||sheet.plan)return[];const[x,y]=s===W?inward(sheet,p.x,p.y):sheet===W?outward(s,p.x,p.y):inward(sheet,...outward(s,p.x,p.y));return x<0||y<0||x>100||y>100?[]:[[p,x,y]]})};
 const POINTS=["north","northeast","east","southeast","south","southwest","west","northwest"];
-const whereabouts=p=>{const s=page(p.sheet);if(!s||!isFinite(p.x+p.y))return"No longer on the map";if(s.plan)return s.name+" street plan";const[x,y]=s===W?[p.x,p.y]:outward(s,p.x,p.y);
+const whereabouts=p=>{const s=page(p.sheet);if(!s||!isFinite(p.x+p.y))return"No longer on the map";if(s.plan)return s.name+" street map";const[x,y]=s===W?[p.x,p.y]:outward(s,p.x,p.y);
   const[d,t]=T.map(t=>[Math.hypot((t.x-x)*W.km[0],(t.y-y)*W.km[1])/100,t]).sort((a,b)=>a[0]-b[0])[0];return d<.8?"At "+t.name:`${far(d)} ${POINTS[Math.round(Math.atan2(x-t.x,t.y-y)/Math.PI*4+8)%8]} of ${t.name}`};
 const title=p=>loose(p)?p.name||p.place||"Pin":p.place;
 const writing=()=>safe&&!shut;
