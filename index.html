@@ -48,7 +48,7 @@ nav button[aria-selected=true]{border-color:var(--mark);color:var(--ink);font-we
 #body h2{font-size:26px}#body h3{font-size:17px;margin:12px 0 3px}#body>h3:first-child{margin-top:0}
 p{margin:0 0 5px}.sub{color:var(--soft);margin:1px 0 6px}
 .act{border:0;border-radius:8px;background:var(--blue);color:var(--on);padding:0 12px;min-height:32px;font-weight:500}.acts{display:flex;gap:8px;margin:8px 0}
-.said{color:var(--soft);margin-left:3px}.keyed{list-style:none;margin:0;padding:0}.keyed li{padding:1px 0 1px 25px;position:relative}.keyed li:before{content:attr(value);position:absolute;left:0;width:18px;text-align:right;color:var(--soft)}
+.said{color:var(--soft);margin-left:3px}.keyed{list-style:none;margin:0;padding:0}.keyed li{padding:1px 0 1px 25px;position:relative}.keyed li.on{background:color-mix(in srgb,var(--mark) 13%,transparent);border-radius:4px}.keyed li:before{content:attr(value);position:absolute;left:0;width:18px;text-align:right;color:var(--soft)}
 .go{border:0;background:none;padding:0;color:var(--blue);text-decoration:underline;text-underline-offset:3px;text-align:left}
 dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:1px 10px;margin:0}dt{color:var(--soft)}dd{margin:0}
 ul{list-style:none;margin:0;padding:0}li{padding:2px 0}.idx li{display:grid;grid-template-columns:minmax(0,1fr) 128px 58px;gap:8px;padding:1px 0}.idx li>:last-child{text-align:right}
@@ -164,6 +164,108 @@ void main(){gl_Position=vec4(vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1),0,1);
   tex(3,"C",D.rain[0],D.rain[1],gl.RGBA8,gl.RGBA,B,mix(G.rain,G.folk),L);tex(4,"P",256,6,gl.RGBA8,gl.RGBA,B,palette(),N);gl.uniform2f(u("dim"),GW,GH);gl.uniform1f(u("cell"),D.cell);const org=u("org"),per=u("per"),mode=u("mode");
   return(m,fine)=>{if(gl.isContextLost())return null;const X=Math.max(1,Math.round(w*fine)),Y=Math.max(1,Math.round(h*fine));if(c.width!==X||c.height!==Y){c.width=X;c.height=Y}gl.viewport(0,0,X,Y);const s=base()*view.k,a=GW/100/s;
     gl.uniform2f(org,(view.x-w/2/s)*GW/100,(view.y+h/2/s/ratio())*GH/100);gl.uniform1f(per,a/fine);gl.uniform1i(mode,m);gl.drawArrays(gl.TRIANGLES,0,3);return c}}
+
+const PLAIN_GL=`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;precision highp usampler2D;
+uniform sampler2D Z;uniform vec2 org;uniform float per,f,side;
+vec4 bs(float t){float u=1.-t;return vec4(u*u*u,3.*t*t*t-6.*t*t+4.,3.*u*u*u-6.*u*u+4.,t*t*t)/6.;}
+vec4 bd(float t){float u=1.-t;return vec4(-u*u,3.*t*t-4.*t,-(3.*u*u-4.*u),t*t)*.5;}
+vec3 high(vec2 p){float n=float(textureSize(Z,0).x);p=p/side*n-.5;ivec2 i=ivec2(floor(p)),hi=ivec2(int(n)-1);vec2 q=fract(p);vec4 a=bs(q.x),b=bs(q.y),c=bd(q.x),d=bd(q.y);vec3 r=vec3(0);
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++){float z=texelFetch(Z,clamp(i+ivec2(x-1,y-1),ivec2(0),hi),0).r;r+=z*vec3(a[x]*b[y],c[x]*b[y],a[x]*d[y]);}return vec3(r.x,r.yz*n/side/f);}
+float sun(vec2 g){return clamp(.98+1.15*(g.x+g.y),.68,1.06);}
+float luck(vec2 p){uvec2 q=uvec2(ivec2(floor(p))+40000)*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;n^=n>>15;n*=2246822519u;return float(n>>16)/65535.;}
+`,GROUND=PLAIN_GL+`uniform sampler2D D,L,P,Q;uniform usampler2D C,K;uniform float rise,ink_;uniform int over,way;out vec4 ink;
+float vn(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(luck(i),luck(i+vec2(1,0)),q.x),mix(luck(i+vec2(0,1)),luck(i+1.),q.x),q.y)*2.-1.;}
+float bank(vec2 p){float n=float(textureSize(D,0).x);p=p/side*n-.5;ivec2 i=ivec2(floor(p)),hi=ivec2(int(n)-1);vec2 q=fract(p);vec4 a=bs(q.x),b=bs(q.y);float r=0.;for(int y=0;y<4;y++)for(int x=0;x<4;x++){float v=texelFetch(D,clamp(i+ivec2(x-1,y-1),ivec2(0),hi),0).r*255.-128.;r+=a[x]*b[y]*(v>0.?v*.5:v*.125);}return r;}
+vec4 tone(int i){return texelFetch(P,ivec2(i,0),0);}
+vec4 cells(vec2 p){p-=.5;ivec2 i=ivec2(floor(p)),hi=ivec2(int(side)-1);vec2 q=fract(p);vec4 a=bs(q.x),b=bs(q.y);int c[16];for(int j=0;j<16;j++)c[j]=int(texelFetch(C,clamp(i+ivec2(j%4-1,j/4-1),ivec2(0),hi),0).r);
+  float one=0.,two=0.;int who=c[5],next=c[5];for(int k=0;k<4;k++){int id=c[k==0?5:k==1?6:k==2?9:10];if(k>0&&(id==who||id==next))continue;float m=0.;for(int j=0;j<16;j++)if(c[j]==id)m+=a[j%4]*b[j/4];if(m>one){two=one;next=who;one=m;who=id;}else if(m>two){two=m;next=id;}}
+  if(who==next)return tone(who);return mix(tone(next),tone(who),clamp(.5+(one-two)*.35/per,.5,1.));}
+float paving(vec2 p){p-=.5;ivec2 i=ivec2(floor(p)),hi=ivec2(int(side)-1);vec2 q=fract(p);vec4 a=bs(q.x),b=bs(q.y);float r=0.;for(int j=0;j<16;j++)if(int(texelFetch(K,clamp(i+ivec2(j%4-1,j/4-1),ivec2(0),hi),0).r)==way)r+=a[j%4]*b[j/4];return clamp(.5+(r-.5)*.7/per,0.,1.);}
+float line(float at,float gap,float wide,float m){float d=abs(fract(at/gap+.5)-.5)*gap;return clamp((wide*.5-d)/m+.5,0.,1.)*(1.-smoothstep(.3,.8,m/gap));}
+void main(){vec2 p=org+vec2(gl_FragCoord.x,-gl_FragCoord.y)*per;if(p.x<0.||p.y<0.||p.x>side||p.y>side){ink=vec4(0);return;}
+  vec3 h=high(p);float slope=length(h.yz),m=per*f,e=max(slope,.002);
+  float a=abs(fract(h.x/rise+.5)-.5)*rise/e/m,b=abs(fract(h.x/rise/5.+.5)-.5)*rise*5./e/m,thin=.42*clamp(.62*ink_+.4-a,0.,1.),fat=.72*clamp(.9*ink_+.5-b,0.,1.);
+  if(over==1){float t=1.-texture(L,p/side).a;ink=vec4(222,216,176,255)/255.*max(thin,fat)*smoothstep(.4,.8,t)*.95*step(bank(p),0.);return;}
+  vec4 far=texture(L,p/side),c=far;float close=1.-smoothstep(.55,1.1,per);if(close>0.)c=mix(far,cells(p),close);vec3 k=c.rgb;
+  int id=int(texelFetch(K,ivec2(p),0).r);
+  if(id>0){ivec2 t=ivec2(id%512*2,id/512);vec4 u=texelFetch(Q,t,0),v=texelFetch(Q,t+ivec2(1,0),0);float at=(p.y-.5)*u.y+(p.x-.5)*u.z-u.w,off=((p.y-.5)*u.z-(p.x-.5)*u.y)*f;int kind=int(u.x);
+    if(kind==1){k*=1.-v.w*line(off,v.y,v.y*v.z,m);k*=1.-.035*line(off,v.y*.25,.3,m);}
+    else if(kind==2){float s=clamp(at/max(v.x,1.),0.,1.),w=off+5.5*sin(6.2832*s);k*=.955+.09*luck(vec2(floor(w/v.y+.5),v.z*999.));k*=1.-.1*line(w,v.y,1.1,m);k*=1.-.05*line(w,.9,.35,m);}
+    else if(kind==3){float d=abs(fract(h.x/v.y+.5)-.5)*v.y/max(slope,.05);k*=1.-.15*clamp((.6-d)/m+.5,0.,1.)*(1.-smoothstep(1.5,4.,m));if(v.w>0.)k*=1.-v.w*line(h.x/max(slope,.05),v.y*.5/max(slope,.05),.24/max(slope,.05),m);}
+    else if(kind==4){float s=max(slope,.05),n=max(1.,floor(1.6/s/5.5+.5)),w=line(h.x/s,1.6/n/s,1.9,m);k=mix(k,vec3(92,112,58)/255.,m<1.6?mix(.3,.85,step(-.2,vn(p*f*.9)))*w+.3*smoothstep(.5,1.6,m):.36);}
+    else if(kind==5){float w=(p.y*u.z-p.x*u.y-v.x)*f;k*=1.-.06*max(line(at*f,v.y,.7,m),line(w,v.y,.7,m));k*=1.-.03*max(line(at*f,v.y/8.,.12,m),line(w,v.y/8.,.12,m));}
+    else if(kind==7){float w=(p.y*u.z-p.x*u.y-v.x)*f,i=floor(at*f/4.6+.5),j=floor(w/v.y+.5);vec2 o=vec2(abs(at*f/4.6+.5-floor(at*f/4.6+.5)-.5)*4.6,abs(w/v.y+.5-floor(w/v.y+.5)-.5)*v.y);float bed=min(2.3-o.x,v.y*.5-o.y)-.3,l=luck(vec2(i+v.z*911.,j)),t=clamp(bed/m+.5,0.,1.)*(1.-smoothstep(.5,1.2,m));
+      k=mix(k*mix(1.03,1.,smoothstep(.5,1.2,m)),l<.3?vec3(150,172,108)/255.:l<.55?vec3(170,186,122)/255.:l<.8?vec3(134,158,100)/255.:vec3(176,156,118)/255.,t*.62);if(l<.8)k*=1.-.08*t*line(at*f,.7,.25,m);}}
+  int what=id>0?int(texelFetch(Q,ivec2(id%512*2,id/512),0).x):0;bool street=what==6,paved_=what==5;if(!street)k*=1.+.012*vn(p*f*.07)+.014*vn(p*f*.6)*(1.-smoothstep(.4,1.,m))+.02*vn(p*f*3.)*(1.-smoothstep(.08,.2,m));
+  k*=mix(sun(h.yz),1.,way>0?paving(p):0.);k=mix(k,vec3(120,96,70)/255.,max(thin,fat)*(street||paved_?.3:1.));
+  float deep=bank(p),w=clamp(deep/m+.5,0.,1.);if(w>0.||deep>-2.){vec3 blue=vec3(150,182,194)/255.*(1.-.22*clamp(deep/60.,0.,1.));k=mix(k,k*.8,clamp((deep+1.2)/m+.5,0.,1.)*.6);k=mix(k,blue,w);k=mix(k,blue*.82,w*(1.-clamp((deep-.5)/m+.5,0.,1.)));}
+  ink=vec4(k,1);}`,
+SHAPES=PLAIN_GL+`layout(location=0)in vec2 a;layout(location=1)in vec2 b;layout(location=2)in vec2 c;layout(location=3)in vec4 t;uniform vec2 view;uniform int shade_;
+flat out int kind;flat out vec3 tone;flat out vec4 v;flat out vec2 n;out vec2 uv;out float lit;
+void main(){kind=int(t.a*255.+.5);tone=t.rgb;int i=gl_VertexID;vec2 q=vec2(i==1||i==2||i==4?1:-1,i==2||i==4||i==5?1:-1),p=a;uv=vec2(0);v=vec4(0);n=vec2(0);lit=1.;bool gone=false;
+  if(shade_==1&&kind!=3)gone=true;
+  else if(kind==0)p=i==0?a:i==1?a+b:i==2?a+c:a;
+  else if(kind==1||kind==8){float l=length(b),w=max(c.x,per*.5);vec2 d=l>0.?b/l:vec2(1,0),o=vec2(-d.y,d.x);float r=kind==8?0.:w;v=vec4(l,w,min(1.,c.x/(per*.5)),floor(c.y*65535./side+.5));uv=vec2(q.x>0.?l+r+per:-r-per,q.y*(w+per));p=a+d*uv.x+o*uv.y;}
+  else if(kind==2){float r=max(c.x,per*.6);v=vec4(r,0,min(1.,c.x*c.x/(r*r)),0);uv=q*(r+per);p=a+uv;}
+  else if(kind==3){float l=max(length(b),.01);vec2 d=b/l,o=vec2(-d.y,d.x);v=vec4(l,c.x,luck(a*21.8),floor(c.y*65535./side+.5));uv=q*vec2(l,c.x);n=o;p=a+d*uv.x+o*uv.y+(shade_==1?vec2(1.3/f):vec2(0));}
+  else if(kind==4||kind==5){float r=max(c.x,per*.55);v=vec4(r,luck(a*21.8),luck(a*21.8+7.),r/per);uv=q*1.55+.1;p=a+uv*r;lit=.5+.5*sun(high(a).yz);}
+  else{float r=c.x;v=vec4(r/per,0,0,0);gone=r/per<1.1;uv=q*1.7;p=a+uv*r;}
+  vec2 s=vec2(p.x-org.x,org.y-p.y)/per/view*2.-1.;gl_Position=gone?vec4(9,9,9,1):vec4(s,0,1);}`,
+INKS=PLAIN_GL+`uniform int shade_;flat in int kind;flat in vec3 tone;flat in vec4 v;flat in vec2 n;in vec2 uv;in float lit;out vec4 ink;
+vec4 seen(vec3 c,float a){return vec4(clamp(c,0.,1.)*a,a);}
+void main(){float m=per*f;vec2 spot=org+vec2(gl_FragCoord.x,-gl_FragCoord.y)*per;if(min(spot.x,spot.y)<0.||max(spot.x,spot.y)>side){ink=vec4(0);return;}
+  if(shade_==1){ink=seen(vec3(118,106,84)/255.,.62);return;}
+  if(kind==0){ink=seen(tone,1.);return;}
+  if(kind==1){int cut=int(v.w);vec2 d=vec2(max(max(-uv.x,uv.x-v.x),0.),uv.y);float k=clamp((v.y-length(d))/per+.5,0.,1.);if((cut&1)>0)k*=clamp(uv.x/per+.5,0.,1.);if((cut&2)>0)k*=clamp((v.x-uv.x)/per+.5,0.,1.);ink=seen(tone,k*v.z);return;}
+  if(kind==8){float w=clamp((v.y-abs(uv.y))/per+.5,0.,1.)*step(0.,uv.x)*step(uv.x,v.x),s=smoothstep(.3,.5,abs(fract(uv.x*f/1.6)-.5));ink=seen(mix(tone,vec3(126,108,92)/255.,mix(.42,s,1.-smoothstep(.4,.9,m))),w);return;}
+  if(kind==2){ink=seen(tone,clamp((v.x-length(uv))/per+.5,0.,1.)*v.z);return;}
+  if(kind==3){vec2 s=v.xy;float big=min(s.x,s.y)/per,e=min(s.x-abs(uv.x),s.y-abs(uv.y)),half_=clamp(uv.y/per+.5,0.,1.)*2.-1.;
+    int made=int(v.w),hearth=made/8;made-=hearth*8;vec2 q0=abs(uv),d0=vec2(n.y,-n.x);float ey=s.y-q0.y,ex=s.x-q0.x,steep=.13,up=uv.y,edge_=q0.y;
+    float turned=made==1?ey-ex:made==3?s.y*.5-q0.y-ex:-1.;if(made==2)steep=q0.y>s.y*.52?.21:.05;
+    vec2 face=mix(n*half_,d0*(uv.x<0.?-1.:1.),clamp(turned/per+.5,0.,1.));if(turned>0.)up=ex;
+    vec3 c=tone*(1.+steep*dot(face,vec2(-.7071)));float fine=1.-smoothstep(.1,.22,m);
+    if(fine>0.){c*=1.-.09*fine*smoothstep(.32,.46,abs(fract(up*f/.55)-.5));if(turned<=0.)c*=1.+.1*fine*(1.-smoothstep(.12,.22,edge_*f));}
+    if(m<.45){if(turned>-s.y&&(made==1||made==3))c*=1.+.13*(1.-smoothstep(.1,.22+m*.5,abs(turned)*f*.7071));if(made==2)c*=1.-.16*(1.-smoothstep(.1,.2+m*.5,abs(q0.y-s.y*.52)*f));
+      if(made==4){float many=max(1.,floor(s.x*f/3.4)),cell_=2.*s.x/many,x=(fract((uv.x+s.x)/cell_)-.5)*cell_*f,y=(q0.y-s.y*.56)*f;vec2 o=vec2(1.05-abs(x),min(1.5,s.y*f*.34)-abs(y));float in_=min(o.x,o.y);
+        if(in_>0.){c=tone*(1.05+.16*dot(d0*(x<0.?-1.:1.),vec2(-.7071)));c*=1.+.12*(1.-smoothstep(.1,.2+m*.4,abs(x)));c=mix(c,tone*.6,(1.-smoothstep(.06,.14+m*.5,in_))*.85);}}}
+    float w=max(.22/f,.55*per);c=mix(c,tone*.58,clamp((w-e)/per+.5,0.,1.)*smoothstep(1.2,3.,big));
+    if(m<.3&&hearth>0){vec2 q=abs(uv-vec2(s.x*(v.z>.67?.62:-.62),0))*f;float d=max(q.x,q.y);if(d<.62)c=mix(vec3(74,60,52)/255.,vec3(142,96,78)/255.,step(d,.4));}
+    ink=seen(c,1.);return;}
+  if(kind==4||kind==5){float e=.5/v.w;bool pine=kind==5;vec3 c=tone.r+tone.g>0.?tone:pine?(v.y<.33?vec3(78,104,80):v.y<.67?vec3(88,114,86):vec3(68,92,74))/255.:(v.y<.33?vec3(112,134,84):v.y<.67?vec3(132,152,98):vec3(98,120,78))/255.;c*=lit;
+    float big=smoothstep(1.5,4.,v.w),r=length(uv),k,g;vec2 o=uv-.42;
+    if(pine){float s=atan(uv.y,uv.x)+v.z*6.28,R=1.05-.24*big*(.5+.5*cos(s*8.));k=clamp((R-r)/e*.5+.5,0.,1.);c*=1.+big*(.2*(1.-smoothstep(0.,.9,r))-.1*cos(s*8.)*r-.13*(uv.x+uv.y));}
+    else{float s=atan(uv.y,uv.x)+v.z*6.28,R=1.-.09*big*(1.+sin(s*5.)*.6+sin(s*8.+2.)*.5);k=clamp((R-r)/e*.5+.5,0.,1.);c+=big*.07*(1.-smoothstep(.45,.62,length(uv+vec2(.24,.26))));}
+    g=clamp((.98-length(o))/e*.5+.5,0.,1.)*.45*big;float a=max(k,g*(1.-k));ink=seen(mix(vec3(70,78,48)/255.,c,k/max(a,1e-3)),a);return;}
+  float w=.18+.35/v.x,d=kind==7?(abs(uv.x)<1.6?abs(uv.y):9.):(uv.y>-1.&&uv.y<0.?abs(abs(uv.x)+uv.y)*.7:9.);ink=seen(tone,clamp((w-d)*v.x+.3,0.,1.)*smoothstep(1.1,2.,v.x));}`;
+let plot=null,laid=null;const scenes={};
+const columns=async([n,k,deep,s])=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);const v=new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  return Array.from({length:k},(_,r)=>{const o=new Int32Array(n);for(let i=0;i<n;i++)for(let d=0;d<deep;d++)o[i]|=v[(d*k+r)*n+i]<<8*d;return o})};
+function scene(s){let o=scenes[s.id];if(o)return o.ready?o:null;
+  o=scenes[s.id]={};const e=document.createElement("script"),fail=x=>{delete scenes[s.id];$("sorry").textContent="The street map did not load. Open it again to retry.";console.warn(x)};e.src=s.img.scene;e.onerror=fail;
+  e.onload=async()=>{try{const q=window.SCENES[s.id],[ground,piece,deep,z,[kind],put,color]=await Promise.all([unpack(q.ground),q.piece&&unpack(q.piece),unpack(q.deep),unpack(q.z),columns(q.kind),columns(q.put),columns(q.color)]);
+    const n=q.n,k=q.px/65535,far=new Float32Array(n*6),dye=new Uint8Array(n*4),was=[0,0],hue=[0,0,0];
+    for(let i=0;i<n;i++){for(let j=0;j<6;j++){const v=put[j][i],u=v&1?-(v+1)/2:v/2;far[i*6+j]=(j<2?was[j]+=u:u)*k}for(let j=0;j<3;j++)dye[i*4+j]=hue[j]=hue[j]+color[j][i]&255;dye[i*4+3]=kind[i]}
+    Object.assign(o,{q,ground,piece,deep,z,far,dye,ready:1});delete window.SCENES[s.id];draw()}catch(x){fail(x)}};document.head.append(e);return null}
+function plotter(){const c=document.createElement("canvas"),gl=c.getContext("webgl2",{premultipliedAlpha:true,antialias:true});if(!gl)return null;
+  const make=(vs,fs)=>{const pr=gl.createProgram();for(const[t,x]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const q=gl.createShader(t);gl.shaderSource(q,x);gl.compileShader(q);if(!gl.getShaderParameter(q,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(q));return null}gl.attachShader(pr,q)}gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS)){console.warn(gl.getProgramInfoLog(pr));return null}const at={};return{pr,u:n=>at[n]??=gl.getUniformLocation(pr,n)}};
+  const land=make(`#version 300 es
+void main(){gl_Position=vec4(vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1),0,1);}`,GROUND),things=make(SHAPES,INKS);if(!land||!things)return null;
+  const N=gl.NEAREST,B=gl.UNSIGNED_BYTE,names="ZDLPQCK";let tex=[],far=null,dye=null,id="";gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  const put=(i,w,h,inner,fmt,type,data,mip)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[i]=gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,inner,w,h,0,fmt,type,data);if(mip)gl.generateMipmap(gl.TEXTURE_2D);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:N],[gl.TEXTURE_MAG_FILTER,mip?gl.LINEAR:N],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)};
+  const load=(name,o)=>{tex.forEach(t=>gl.deleteTexture(t));gl.deleteBuffer(far);gl.deleteBuffer(dye);tex=[];id=name;const{q}=o,n=q.px,h=n>>1,p=new Uint8Array(256*4).fill(255),t=q.tones,near=new Uint8Array(h*h*4);
+    for(let i=0;i<t.length/3;i++)p.set([t[3*i],t[3*i+1],t[3*i+2],i===q.wood?0:255],4*i);
+    for(let y=0;y<h;y++)for(let x=0;x<h;x++){const a=2*y*n+2*x,l=[o.ground[a],o.ground[a+1],o.ground[a+n],o.ground[a+n+1]];for(let c=0;c<4;c++)near[(y*h+x)*4+c]=(p[4*l[0]+c]+p[4*l[1]+c]+p[4*l[2]+c]+p[4*l[3]+c])>>2}
+    put(0,q.z[0],q.z[1],gl.R32F,gl.RED,gl.FLOAT,Float32Array.from(o.z,v=>v/20+q.low));put(1,q.deep[0],q.deep[1],gl.R8,gl.RED,B,o.deep);put(2,h,h,gl.RGBA8,gl.RGBA,B,near,1);put(3,256,1,gl.RGBA8,gl.RGBA,B,p);
+    const rows=Math.ceil(q.pieces.length/512),l=new Float32Array(1024*rows*4);q.pieces.forEach((r,i)=>l.set(r,8*i));put(4,1024,rows,gl.RGBA32F,gl.RGBA,gl.FLOAT,l);
+    put(5,n,n,gl.R8UI,gl.RED_INTEGER,B,o.ground);put(6,...o.piece?[n,n]:[1,1],gl.R16UI,gl.RED_INTEGER,gl.UNSIGNED_SHORT,o.piece?Uint16Array.from(o.piece):new Uint16Array(1));
+    gl.bindBuffer(gl.ARRAY_BUFFER,far=gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,o.far,gl.STATIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,dye=gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,o.dye,gl.STATIC_DRAW)};
+  return(s,o,fine)=>{if(gl.isContextLost()){plot=null;return null}if(id!==s.id)load(s.id,o);const X=Math.max(1,Math.round(w*fine)),Y=Math.max(1,Math.round(h*fine)),{q}=o;if(c.width!==X||c.height!==Y){c.width=X;c.height=Y}gl.viewport(0,0,X,Y);
+    const k=q.px/100,e=base()*view.k,per=k/e/fine,begin=r=>{gl.useProgram(r.pr);gl.uniform2f(r.u("org"),(view.x-w/2/e)*k,(view.y+h/2/e)*k);gl.uniform1f(r.u("per"),per);gl.uniform1f(r.u("f"),q.m/q.px);gl.uniform1f(r.u("side"),q.px);[...names].forEach((n,i)=>{const at=r.u(n);if(at){gl.uniform1i(at,i);gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tex[i])}})};
+    const ground=v=>{begin(land);gl.uniform1f(land.u("rise"),s.step);gl.uniform1f(land.u("ink_"),Math.max(1,fine));gl.uniform1i(land.u("over"),v);gl.uniform1i(land.u("way"),q.way||0);gl.drawArrays(gl.TRIANGLES,0,3)};
+    const shapes=(a,b,cast)=>{if(b<=a)return;begin(things);gl.uniform2f(things.u("view"),X,Y);gl.uniform1i(things.u("shade_"),cast);for(let i=0;i<4;i++){gl.enableVertexAttribArray(i);gl.vertexAttribDivisor(i,1);gl.bindBuffer(gl.ARRAY_BUFFER,i<3?far:dye);gl.vertexAttribPointer(i,i<3?2:4,i<3?gl.FLOAT:B,i===3,i<3?24:4,i<3?a*24+i*8:a*4)}
+      gl.drawArraysInstanced(gl.TRIANGLES,0,6,b-a);for(let i=0;i<4;i++){gl.vertexAttribDivisor(i,0);gl.disableVertexAttribArray(i)}};
+    gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.BLEND);ground(0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);shapes(0,q.canopy,0);if(q.wood>=0)ground(1);shapes(q.canopy,q.n,1);shapes(q.canopy,q.n,0);return c}}
 const coarse={};function plainly(m){if(coarse[m])return coarse[m];const c=document.createElement("canvas");c.width=GW;c.height=GH;const x=c.getContext("2d"),o=x.createImageData(GW,GH),p=palette(),half=D.rain[0];
   for(let i=0;i<GW*GH;i++){const v=G.here[i],X=i%GW,Y=i/GW|0,j=(Y>>1)*half+(X>>1),row=[0,1,3,4,0,5][m],k=[v,G.rock[i],G.rain[j],G.folk[j],v,degree(i)][m],q=(row*256+k)*4,l=Math.max(.45,Math.min(1.2,1+((G.z[i+1]??0)-(G.z[i-1]??0)+(G.z[i+GW]??0)-(G.z[i-GW]??0))*-.0022)),r=G.realm[i];
     for(let n=0;n<3;n++){let a=p[q+n]*l;if(m===4&&r)a=a*.6+p[(512+r-1)*4+n]*.4;o.data[i*4+n]=v>=253?[72,130,164][n]:a}o.data[i*4+3]=v===255?0:255}x.putImageData(o,0,0);return coarse[m]=c}
@@ -193,6 +295,32 @@ const tight=(s,a,b,r,size,o)=>beside(s,a,b,r,size,o)||beside(s,a,b,r,size,{...o,
 const brief=s=>s.length>30?s.slice(0,29).trimEnd()+"…":s;
 const ring=(a,b,r)=>{cx.beginPath();cx.arc(a,b,r,0,7);cx.fillStyle="#6b1f8a";cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.4;cx.stroke()};
 const near=(s,x,y,size,o)=>[[0,0],[0,-36],[0,36],[-70,0],[70,0],[0,-72],[0,72],[-90,-60],[90,60]].some(([a,b])=>{const f=Math.min(1,base()*view.k/6);return text(s,x+a*f,y+b*f,size,o)});
+
+const titled=s=>s.under?s.name+" underground":(s.plan?"Streets of ":"Environs of ")+s.name,twin=()=>A.plans.find(s=>s!==sheet&&s.name===sheet.name),flat=s=>s.plan&&!s.img.scene,deepest=()=>sheet===W?14:sheet.plan?sheet.img.scene?sheet.km*1e4/100/base():9:7;
+function streets(){const s=base()*view.k,m=s*100/(sheet.km*1000),r=w<560?9:11,free=(x,y,q)=>x>q&&y>q&&x<w-q&&y<h-q&&!hits.some(b=>b[0]<x+q&&b[2]>x-q&&b[1]<y+q&&b[3]>y-q),chips=[];unsaid=[];
+  const order=sheet.marks.map((o,i)=>[o,i]).filter(([o])=>o.at).sort((a,b)=>(b[0]===spot)-(a[0]===spot));
+  for(const[o,i]of order){const[x,y]=px(...o.at),on=o===spot,l=(o.also||[]).map(p=>px(...p));if((x<-9||y<-9||x>w+9||y>h+9)&&!on)continue;const R=o.beside?Math.min(o.r*m*.9,90)+r+5:0,tries=[];let to=null;
+    if(!R&&!l.length)tries.push([x,y]);for(const e of R?[R,R+12,R+26,R+44]:w<560?[r*2.3,r*3.2]:[r*2.3,r*3.4,r*4.6,...sheet.page?[r*6,r*7.5,r*9]:[]])for(let k=0;k<12;k++){const a=(k*5%12-1.5)*Math.PI/6;tries.push([x+e*Math.cos(a),y+e*Math.sin(a)])}
+    const open=([a,b])=>free(a,b,r+1)&&!chips.some(c=>Math.hypot(c[0]-a,c[1]-b)<2*r+3);
+    to=sheet.page&&tries.find(t=>open(t)&&!order.some(([q])=>q!==o&&Math.hypot(px(...q.at)[0]-t[0],px(...q.at)[1]-t[1])<r+5))||tries.find(open);
+    if(!to&&on)to=[x,y];
+    if(!to){unsaid.push(o.name);cx.beginPath();cx.arc(x,y,3,0,7);cx.fillStyle="#34302a";cx.fill();cx.strokeStyle="#faf6ec";cx.lineWidth=1.2;cx.stroke();continue}
+    const[a,b]=to;chips.push([a,b,o,i,x,y,l]);hits.push([a-r-1,b-r-1,a+r+1,b+r+1])}
+  if(sheet.page)for(const[a,b,,,x,y]of chips)if(a!==x||b!==y)hits.push([x-7,y-7,x+7,y+7]);
+  const tint=o=>o===spot?"#6b1f8a":"#342c26";for(const[a,b,o,,x,y,l]of chips){const c=tint(o);
+    if(Math.hypot(a-x,b-y)>r){cx.beginPath();for(const[u,v]of[[x,y],...l]){cx.moveTo(u,v);cx.lineTo(a,b)}cx.strokeStyle="#faf6ec";cx.lineWidth=3.4;cx.stroke();cx.strokeStyle=c;cx.lineWidth=1.5;cx.stroke();for(const[u,v]of[[x,y],...l]){cx.beginPath();cx.arc(u,v,2.6,0,7);cx.fillStyle=c;cx.fill()}}}
+  for(const[a,b,o,i]of chips){const on=o===spot,c=tint(o);cx.beginPath();cx.arc(a,b,r,0,7);cx.fillStyle=on?c:o.gate?"#342c26":"#faf6ec";cx.fill();cx.strokeStyle=o.gate||on?"#faf6ec":"#342c26";cx.lineWidth=1.5;cx.stroke();
+    cx.fillStyle=o.gate||on?"#faf6ec":"#241e19";cx.font=`700 ${r+(i>98?0:2)}px "Alegreya Sans",sans-serif`;cx.textAlign="center";cx.fillText(i+1,a,b+4.4);cx.textAlign="left"}
+  const say=(o,a,b)=>beside(cap(o.name),a,b,r,16,{bold:o===spot,ink:o===spot?"#41105a":"#241e19"})||o===spot&&text(cap(o.name),a+r+4,b+5,16,{bold:1,ink:"#41105a",force:1}),mine=chips.find(c=>c[2]===spot);if(mine)say(mine[2],mine[0],mine[1]);
+  for(const[x,y,names,here]of sheet.exits||[]){const[a,b]=px(x,y),t=(here?"":"to ")+names.join(" and "),o={bold:1,ink:"#241e19"};cx.font='700 16px "EB Garamond",Georgia,serif';const n=cx.measureText(t).width;if(a<-n||b<-30||a>w+n||b>h+30)continue;
+    const X=Math.max(n/2+8,Math.min(w-n/2-8,a+(x<4?n/2+8:x>96?-n/2-8:0))),Y=Math.max(18,Math.min(h-14,b+(y<4?20:y>96?-12:0)));for(const[u,v]of[[0,0],[0,-22],[0,22],[n/2+12,0],[-n/2-12,0],[n/2+12,20],[-n/2-12,20],[0,-44],[0,44],[n/2+12,-24],[-n/2-12,-24]])if(text(t,X+u,Y+v,16,{...o,center:1})){leads.push([hits.at(-1),names[0]]);break}}
+  for(const[x,y,n,nick,wide]of sheet.quarters||[]){const[a,b]=px(x,y),t=n.toUpperCase(),z=Math.min(22,Math.max(12.5,(wide||9)*s/t.length*1.35));if(wide&&wide*s<z*t.length*.45&&!sheet.page)continue;const q={center:1,bold:1,ink:"#43302a",halo:"#faf6ecd9"};const put=(z,l)=>l.some(([u,v])=>text(t,a+u,b+v,z,q)&&(b_=b+v,1)),l=[[0,0],[0,-20],[0,20],[0,-40],[0,40]];if(!(put(z,l)||sheet.page&&[Math.min(z,16),13,11].some(z=>put(z,ROUND))))unsaid.push(n);else if(nick)text(nick,a,b_+z,z*.92,{center:1,ink:"#43302a"})}
+  for(const o of sheet.waters||[])o.at?text(o.name,...px(...o.at),18,{...RIVER,center:1}):lettered(o,Math.max(2,(o.wide||10)*m/2));
+  for(const[x,y,n]of sheet.pits||[]){const[a,b]=px(x,y);near(n,a,b+80*m+14,15,{center:1,ink:"#43302a"})}
+  if(view.k>1.7)for(const[a,b,o]of chips)if(o!==spot)say(o,a,b);
+  for(const[x,y,turn,n]of sheet.heights||[]){const[a,b]=px(x,y);text(n,a,b+4,13,{center:1,turn:-turn,ink:"#6b5540",halo:"#e6e2c6d9"})}
+  shown=chips}
+let shown=[],leads=[],b_=0,unsaid=[];const ROUND=[0,12,-12,24,-24,36,-36,48,-48,60,-60].flatMap(v=>[0,20,-20,40,-40,60,-60].map(u=>[u,v])).sort((a,b)=>Math.hypot(...a)-Math.hypot(...b));
 function boggy(){if(sheet===W){const m=A.biomes.indexOf("marsh");return G.ready?(x,y)=>G.here[(y/100*GH|0)*GW+(x/100*GW|0)]===m:null}
   if(!sheet.fen?.length)return null;if(!sheet.wet){sheet.wet=new Uint8Array(sheet.across**2);let i=0;sheet.fen.forEach((n,k)=>{if(k&1)sheet.wet.fill(1,i,i+n);i+=n})}const n=sheet.across;return(x,y)=>sheet.wet[(y/100*n|0)*n+(x/100*n|0)]}
 function reeds(){const z=view.k,on=boggy();if(!on||sheet===W&&z<2.2)return;const s=base()*z,r=ratio(),step=2**Math.round(Math.log2(19/s)),u=Math.min(1.15,.72+z*.05),[xa,ya]=at(0,0),[xb,yb]=at(w,h),lim=(a,b)=>[Math.max(0,Math.floor(a/step)),Math.min(100/step,b/step)];
@@ -207,26 +335,28 @@ function afloat(o){const[a,b]=px(...o.at),size=Math.min(20,14+view.k),q={...RIVE
   const[l,u,r,d]=[...px(o.box[0],o.box[1]),...px(o.box[2],o.box[3])];if(Math.max(r-l,d-u)<8)return;cx.font=`italic 500 ${size}px "EB Garamond",Georgia,serif`;const m=cx.measureText(o.name).width,put=(x,y)=>text(o.name,x,y,size,q);
   if(m<(r-l)*1.3)for(const y of[0,-1.4,1.4,-2.8,2.8])for(const x of[0,-.5,.5]){const X=a+x*m,Y=b+y*size;if(Y>u&&Y<d&&X>l&&X<r&&put(X-m/2,Y+4))return}
   if(Math.max(r-l,d-u)<w/3)put(r+3,b+4)||put(l-3-m,b+4)||put((l+r-m)/2,d+size)||put((l+r-m)/2,u-6)||put(r+1,d+size*.6)||put(r+1,u-2)||put(l-1-m,d+size*.6)||put(l-1-m,u-2)}
-function lettered(o,wide){const size=sheet===W?Math.min(17,13+view.k):16;cx.font=`italic 500 ${size}px "EB Garamond",Georgia,serif`;const m=cx.measureText(o.name).width+8,lines=o.paths.map(p=>{const q=[];for(let i=0;i<p.length;i+=2){const[x,y]=px(p[i],p[i+1]),l=q.at(-1);q.push([x,y,l?l[2]+Math.hypot(x-l[0],y-l[1]):0])}return q});
+function lettered(o,wide){const arrow=sheet.page&&o.paths[0].length>2;const size=sheet===W?Math.min(17,13+view.k):16;cx.font=`italic 500 ${size}px "EB Garamond",Georgia,serif`;const m=cx.measureText(o.name+(arrow?" →":"")).width+8,lines=o.paths.map(p=>{const q=[];for(let i=0;i<p.length;i+=2){const[x,y]=px(p[i],p[i+1]),l=q.at(-1);q.push([x,y,l?l[2]+Math.hypot(x-l[0],y-l[1]):0])}return q});
   if(lines.reduce((n,q)=>n+q.at(-1)[2],0)<(sheet===W?2.6:1.5)*m)return;const step=Math.max(8,m/8),gap=Math.max(380,m*4);
   const along=(q,d)=>{let i=1;while(i<q.length-1&&q[i][2]<d)i++;const a=q[i-1],b=q[i],f=(d-a[2])/(b[2]-a[2]||1);return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]},done=[];
   for(const loose of[.97,.88])for(const q of lines){const all=q.at(-1)[2];for(let d=m/2;d<=all-m/2;d+=step){const[x,y]=along(q,d);if(x<m/3||y<14||x>w-m/3||y>h-14||done.some(([a,b])=>Math.hypot(a-x,b-y)<gap))continue;
-    let[a,b]=along(q,d-m/2),[c,e]=along(q,d+m/2);if(Math.hypot(c-a,e-b)<loose*m)continue;if(a>c)[a,b,c,e]=[c,e,a,b];const t=Math.atan2(e-b,c-a),X=(a+c)/2,Y=(b+e)/2,sag=(x-X)*Math.sin(t)-(y-Y)*Math.cos(t);
-    for(const off of[Math.max(0,sag)+4+wide,-(Math.max(0,-sag)+size*.72+wide)])if(text(o.name,X+off*Math.sin(t),Y-off*Math.cos(t),size,{...RIVER,turn:t*180/Math.PI,center:1,water:o.name})){done.push([x,y]);break}}}}
+    let[a,b]=along(q,d-m/2),[c,e]=along(q,d+m/2);if(Math.hypot(c-a,e-b)<loose*m)continue;const back=a>c;if(back)[a,b,c,e]=[c,e,a,b];const name=arrow?back?"← "+o.name:o.name+" →":o.name;
+   const t=Math.atan2(e-b,c-a),X=(a+c)/2,Y=(b+e)/2,sag=(x-X)*Math.sin(t)-(y-Y)*Math.cos(t);
+    for(const off of wide>size*1.1?[sag*.6-size*.3]:[Math.max(0,sag)+4+wide,-(Math.max(0,-sag)+size*.72+wide)])if(text(name,X+off*Math.sin(t),Y-off*Math.cos(t),size,{...RIVER,turn:t*180/Math.PI,center:1,water:o.name})){done.push([x,y]);break}}}}
 const shore=(q,x,y)=>{let n=1/0;for(let i=2;i<q.length;i+=2){const[a,b]=px(q[i-2],q[i-1]),[c,d]=px(q[i],q[i+1]),u=c-a,v=d-b,f=Math.max(0,Math.min(1,((x-a)*u+(y-b)*v)/(u*u+v*v||1)));n=Math.min(n,Math.hypot(a+u*f-x,b+v*f-y))}return n};
 function waterAt(X,Y,reach){const[x,y]=at(X,Y),r=reach*.8,wet=(X,Y)=>{const[x,y]=at(X,Y);return x>0&&y>0&&x<100&&y<100&&G.here[Math.floor(y/100*GH)*GW+Math.floor(x/100*GW)]===254};
   if(G.ready&&(wet(X,Y)||r&&[[r,0],[-r,0],[0,r],[0,-r]].some(([a,b])=>wet(X+a,Y+b)))){const g=.4+r/(base()*view.k),o=W.waters.filter(o=>o.box&&x>o.box[0]-g&&x<o.box[2]+g&&y>o.box[1]-g&&y<o.box[3]+g).sort((a,b)=>a.wide*a.long-b.wide*b.long)[0];if(o||wet(X,Y))return o}
   const e=reach/(base()*view.k);let best=null,n=reach;for(const o of W.waters)for(const p of o.paths||[]){let near=false;for(let i=0;i<p.length&&!near;i+=2)near=Math.abs(p[i]-x)<e+.8&&Math.abs(p[i+1]-y)<e+.8;if(near){const d=shore(p,X,Y);if(d<n){n=d;best=o}}}return best}
 let frame=[],signs=[];
 const chromed=()=>{const o=$("stage").getBoundingClientRect();frame=[...document.querySelectorAll("#top>*,#foot>*")].map(e=>e.getBoundingClientRect()).filter(r=>r.width).map(r=>[r.left-o.left-4,r.top-o.top-4,r.right-o.left+4,r.bottom-o.top+4]);
-  if(!sheet.plan){const up=o.width<560?46:0;frame.push([o.width-52,o.height-148-up,o.width-8,o.height-104-up],[o.width-142,o.height-100-up,o.width-8,o.height-60-up])}};
+  if(!flat(sheet)){const up=o.width<560?46:0;frame.push([o.width-52,o.height-148-up,o.width-8,o.height-104-up],[o.width-142,o.height-100-up,o.width-8,o.height-60-up])}};
 function paint(){chromed();
-  cx.setTransform(dpr,0,0,dpr,0,0);const brink=sheet===W&&W.rimmed;cx.clearRect(0,0,w,h);if(!brink){cx.fillStyle="#3a3a3e";cx.fillRect(0,0,w,h)}signs=[];hits=sheet.plan?[...frame]:[...frame,[w-50,h-(w<560?192:146),w,h-(w<560?152:106)],[w-190,h-(w<560?144:98),w,h-(w<560?108:62)]];const later=[];
+  cx.setTransform(dpr,0,0,dpr,0,0);const brink=sheet===W&&W.rimmed;cx.clearRect(0,0,w,h);if(!brink){cx.fillStyle="#3a3a3e";cx.fillRect(0,0,w,h)}signs=[];leads=[];shown=[];hits=flat(sheet)?[...frame]:[...frame,[w-50,h-(w<560?192:146),w,h-(w<560?152:106)],[w-190,h-(w<560?144:98),w,h-(w<560?108:62)]];const later=[];
   const world=sheet===W,s=base()*view.k,[x0,y0]=px(0,0),z=view.k,chosen=world?pick?null:mark:spot;
 
   cx.imageSmoothingQuality="high";
   const lay=n=>{const i=pic(sheet.img[n]);if(i?.complete&&i.naturalWidth)cx.drawImage(i,x0,y0,s*100,s*100*ratio())};
-  if(!world)lay("relief");else if(G.ready){const m=MODES[layer],hush=performance.now()<still,c=land?.(m,hush?Math.min(1,dpr*.6):dpr);if(c)cx.drawImage(c,0,0,w,h);else cx.drawImage(plainly(m),x0,y0,s*100,s*100*ratio());if(hush){clearTimeout(G.late);G.late=setTimeout(draw,180)}}
+  if(sheet.img?.scene){const o=scene(sheet);if(o){plot??=plotter()||0;const hush=performance.now()<still,c=plot&&plot(sheet,o,hush?Math.min(dpr,1.25):dpr);if(c)cx.drawImage(c,0,0,w,h);else $("sorry").textContent="This browser cannot draw street maps (WebGL 2 required).";if(hush){clearTimeout(G.late);G.late=setTimeout(draw,180)}}else{cx.fillStyle="#f4ece7";cx.font='16px "Alegreya Sans",sans-serif';cx.textAlign="center";cx.fillText("Loading the street map…",w/2,h/2);cx.textAlign="left"}}
+  else if(!world)lay("relief");else if(G.ready){const m=MODES[layer],hush=performance.now()<still,c=land?.(m,hush?Math.min(1,dpr*.6):dpr);if(c)cx.drawImage(c,0,0,w,h);else cx.drawImage(plainly(m),x0,y0,s*100,s*100*ratio());if(hush){clearTimeout(G.late);G.late=setTimeout(draw,180)}}
   cx.save();cx.beginPath();cx.rect(x0,y0,s*100,s*100*ratio());cx.clip();cx.lineCap=cx.lineJoin="round";if(brink)cx.globalCompositeOperation="source-atop";
   if(!sheet.plan&&(!world||layer==="relief"))reeds();
   const wide=Math.min(3.2,Math.max(.55,z**.6*.62*Math.min(w,900)/900+.12));
@@ -281,21 +411,23 @@ function paint(){chromed();
    for(const[n,x,y,s,wide]of[...W.areas||[]].sort((a,b)=>(b[3]==="regions")-(a[3]==="regions"))){const[a,b]=px(x,y);if(wide&&wide*z<4)continue;if(s==="contested"||layer!=="realms"&&(s!=="zones"||z>1.35))(s==="regions"||s==="fens"?near:text)(cap(n),a,b,Math.min(24,16+z*1.5),{it:1,center:1,ink:s==="regions"?"#173d1c":s==="fens"?"#174a4f":s==="zones"?"#4b2352":"#4a2c20",halo:"#f6f1e4b0"})}
   }
   if(!plain){if(chosen?.[10]?.at)ring(...px(...chosen[10].at),5);for(const o of named)o.paths&&lettered(o,wide)}
+  if(sheet.img?.scene&&scenes[sheet.id]?.ready)streets();
   if(!world)for(const p of sheet.poi){const[a,b]=px(p.x,p.y);if(p===chosen)ring(a,b,9);cx.beginPath();cx.rect(a-4.5,b-4.5,9,9);cx.fillStyle="#6b1f8a";cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.4;cx.stroke();text(cap(p.name),a+9,b+4,15,{it:1,ink:"#41105a"})||text(cap(p.name),a,b-12,15,{it:1,ink:"#41105a",center:1})}
   for(const[p,x,y]of stuck){const[a,b]=px(x,y),on=opened(p);cx.beginPath();cx.moveTo(a,b);cx.bezierCurveTo(a-2,b-7,a-7,b-9,a-7,b-15);cx.arc(a,b-15,7,Math.PI,0);cx.bezierCurveTo(a+7,b-9,a+2,b-7,a,b);cx.closePath();cx.fillStyle=on?"#6b1f8a":"#b3202c";cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.5;cx.stroke();cx.beginPath();cx.arc(a,b-15,2.4,0,7);cx.fillStyle="#fff";cx.fill();
     const n=brief(p.name);if(n&&!on&&(!world||z>1.5))text(n,a+10,b-9,15,{ink:"#6e1019"})||text(n,a-10-cx.measureText(n).width,b-9,15,{ink:"#6e1019"})||text(n,a,b+14,15,{ink:"#6e1019",center:1})}
   if(aim?.key)for(const[c,l]of[["#fff",5],["#6b1f8a",2]]){cx.beginPath();for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]]){cx.moveTo(w/2+u*5,h/2+v*5);cx.lineTo(w/2+u*18,h/2+v*18)}cx.strokeStyle=c;cx.lineWidth=l;cx.stroke()}
-  if(sheet.plan)return;
+  if(flat(sheet))return;
   {const X=w-30,Y=h-(w<560?172:126);cx.beginPath();cx.arc(X,Y,17,0,7);cx.fillStyle="#1b1b1ecc";cx.fill();cx.beginPath();cx.moveTo(X,Y-13);cx.lineTo(X+5,Y);cx.lineTo(X-5,Y);cx.closePath();cx.fillStyle="#fff";cx.fill();cx.font='700 13px "Alegreya Sans",sans-serif';cx.textAlign="center";cx.fillText("N",X,Y+12);cx.textAlign="left"}
-  const mi=I?1.609344:1,want=110/s*kmx()/100/mi,u=10**Math.floor(Math.log10(want)),n=[5,2,1].find(v=>v*u<=want)*u,L=n*mi/kmx()*100*s,X=w-L-20,Y=h-(w<560?120:74);
-  cx.fillStyle="#1b1b1ecc";cx.fillRect(X-8,Y-22,L+16,32);cx.strokeStyle="#fff";cx.lineWidth=2;cx.beginPath();cx.moveTo(X,Y-3);cx.lineTo(X,Y+3);cx.lineTo(X+L,Y+3);cx.lineTo(X+L,Y-3);cx.stroke();cx.fillStyle="#fff";cx.font='14px "Alegreya Sans",sans-serif';cx.textAlign="center";cx.fillText(n+(I?" mi":" km"),X+L/2,Y-6);cx.textAlign="left"}
+  const mi=I?1.609344:1,small=110/s*kmx()/100/mi<(I?.25:1),mi_=small?I?.0003048:.001:mi,want=110/s*kmx()/100/mi_,u=10**Math.floor(Math.log10(want)),n=[5,2,1].find(v=>v*u<=want)*u,L=n*mi_/kmx()*100*s,X=w-L-20,Y=h-(w<560?120:74);
+  cx.fillStyle="#1b1b1ecc";cx.fillRect(X-8,Y-22,L+16,32);cx.strokeStyle="#fff";cx.lineWidth=2;cx.beginPath();cx.moveTo(X,Y-3);cx.lineTo(X,Y+3);cx.lineTo(X+L,Y+3);cx.lineTo(X+L,Y-3);cx.stroke();cx.fillStyle="#fff";cx.font='14px "Alegreya Sans",sans-serif';cx.textAlign="center";cx.fillText(num(n)+(small?I?" ft":" m":I?" mi":" km"),X+L/2,Y-6);cx.textAlign="left"}
 function size(){const r=$("stage").getBoundingClientRect();dpr=Math.min(2,devicePixelRatio||1);w=r.width;h=r.height;cv.width=w*dpr;cv.height=h*dpr;draw()}
 const sized=new ResizeObserver(size);sized.observe($("stage"));
 const busy=()=>{still=performance.now()+160};
-function zoom(f,X=w/2,Y=h/2){busy();const[a,b]=at(X,Y);view.k=Math.max(.8,Math.min(sheet===W?14:sheet.plan?9:7,view.k*f));const[c,d]=at(X,Y);view.x+=a-c;view.y+=b-d;draw()}
+function zoom(f,X=w/2,Y=h/2){busy();const[a,b]=at(X,Y);view.k=Math.max(.8,Math.min(deepest(),view.k*f));const[c,d]=at(X,Y);view.x+=a-c;view.y+=b-d;draw()}
 function whole(){view={k:1,x:50,y:50};draw()}
 
-function open(id){sheet=id?[...A.near,...A.plans].find(n=>n.id===id)||W:W;route=null;spot=null;$("read").textContent="";whole();chrome();if(sheet.at){const[p,q]=sheet.at.map(v=>100*v);view={k:Math.min(w,h)/(q*base()),x:p+q/2,y:(p+q/2)/ratio()}}}
+function open(id,q){sheet=id?[...A.near,...A.plans].find(n=>n.id===id)||W:W;route=null;spot=null;$("read").textContent="";whole();chrome();if(sheet.at){const[p,q]=sheet.at.map(v=>100*v);view={k:Math.min(w,h)/(q*base()),x:p+q/2,y:(p+q/2)/ratio()}}else if(sheet.img?.scene)view.k=Math.min(1.5,Math.max(w,h)/Math.min(w,h));if(q!=null&&sheet.marks?.[q])seek(q)}
+function seek(i){const m=sheet.marks[i],o=twin();if(!m.at&&o)return open(o.id,i);spot=m;if(m.at){view.x=m.at[0];view.y=m.at[1];view.k=Math.max(view.k,flat(sheet)?4:Math.min(deepest(),1.1*sheet.km*1000/Math.max(300,9*(m.r||20))));draw()}}
 function show(name,fly=true){const t=T.find(t=>t.name===name);if(!t)return;if(sheet!==W&&!(sheet.name===name))open();pick=t;spot=null;tab="Place";
   if(fly&&sheet===W){view.x=t.x;view.y=t.y;view.k=Math.max(view.k,2.6)}panel();draw()}
 function showRegion(n){const r=R.find(r=>r.name===n);if(!r)return;if(sheet!==W)open();pick=spot=null;mark=chart(r);tab="Place";const l=T.filter(t=>within(t,r));
@@ -304,8 +436,8 @@ const within=(t,r)=>t.region===r.name||r.inside.includes(t.region);
 const grip=()=>{const a=document.activeElement,o=a?.closest("#body,#tabs,#trail,#layers");return o&&a!==o?[`#${o.id} `+(a.id?"#"+CSS.escape(a.id):a.tagName+[...a.attributes].filter(t=>t.name.startsWith("data-")&&t.name!=="data-sure").map(t=>`[${t.name}="${CSS.escape(t.value)}"]`).join("")),a.selectionStart,a.selectionEnd]:null};
 let adrift=false;
 function steady(f){const g=grip();f();if(!g||document.activeElement!==document.body)return;const a=document.querySelector(g[0]);a?.focus({preventScroll:true});if(!a||document.activeElement!==a)adrift=true;else if(g[1]!=null)a.setSelectionRange(g[1],g[2])}
-function chrome(){const world=sheet===W;$("year").textContent=world&&A.year||"";$("title").textContent=world?W.name:(sheet.plan?"Streets of ":"Environs of ")+sheet.name;$("key").style.display=sheet.plan?"none":"";keys();
-  steady(()=>$("layers").innerHTML=world?Object.keys(names).map(k=>`<button data-layer="${k}" aria-pressed="${k===layer}">${names[k]}</button>`).join(""):`<button data-back="1">Main map</button>`)}
+function chrome(){const world=sheet===W;$("year").textContent=world&&A.year||"";$("title").textContent=world?W.name:titled(sheet);$("key").style.display=flat(sheet)?"none":"";keys();
+  steady(()=>$("layers").innerHTML=world?Object.keys(names).map(k=>`<button data-layer="${k}" aria-pressed="${k===layer}">${names[k]}</button>`).join(""):`<button data-back="1">Main map</button>`+[...A.near,...A.plans].filter(n=>n.name===sheet.name).map(n=>`<button data-near="${esc(n.id)}" aria-pressed="${n===sheet}">${n.under?"Underground":n.plan?"Street map":"Vicinity"}</button>`).join(""))}
 let REED;const KEY=[["M3 8h24","Main road",{s:"#b4460f",w:4}],["M3 8h24","Track or pony road",{s:"#6d4a2e",w:1.3,d:"5 4"}],["M3 8h24","Subterranean road",{s:"#2b2b30",w:4,d:"4 4"},()=>W.tunnels?.length],["M3 8h24","Subterranean track",{s:"#2b2b30",w:1.8,d:"5 4"},()=>W.burrows?.length],["M3 8h24","Disused road",{s:"#8a3a12",w:2,d:"1 4"},()=>W.traces?.length],
   ["M3 8h24","River",{s:"#2c6592",w:3}],["M3 8h24","Canal",{s:"#2c6592",w:2.4,d:"7 3"},()=>W.canals?.length],REED=["M9 11h12M12 14h7M15 11V3.500M13 11L10.500 5.500M17 11L19.500 5.500","Marsh",{s:"#2b5f68",w:1.2},()=>sheet===W?A.biomes.includes("marsh"):sheet.fen?.length],
   ["M15 2a6 6 0 1 0 .1 0z","City or notable town",{f:"#16181d"}],["M15 4a4 4 0 1 0 .1 0z","Other town",{f:"#fdf8ee",s:"#16181d"}],
@@ -314,8 +446,11 @@ let REED;const KEY=[["M3 8h24","Main road",{s:"#b4460f",w:4}],["M3 8h24","Track 
   ["M15 15C14 10 10 10 10 6a5 5 0 0 1 10 0C20 10 16 10 15 15z","Pin",{f:"#b3202c"},()=>pins.length]];
 const CLOSE=[REED,KEY[0],KEY[1],["M3 8h24","Subterranean road",{s:"#2b2b30",w:4,d:"4 4"},()=>sheet.tunnels?.length],["M3 8h24","Subterranean track",{s:"#2b2b30",w:1.8,d:"5 4"},()=>sheet.burrows?.length],KEY[4],["M3 8h24","Canal",{s:"#2c6592",w:2.4,d:"7 3"},()=>sheet.canals?.length],["M3 8h24","Aqueduct",{s:"#5a5f6b",w:2.6,d:"2 1"},()=>sheet.pipes?.length],["M15 2a6 6 0 1 0 .1 0z","Town",{f:"#16181d"}],["M15 4a4 4 0 1 0 .1 0z","Village",{f:"#fdf8ee",s:"#16181d"}],["M10 3h10v10h-10z","Site",{f:"#6b1f8a"},()=>sheet.poi.length],["M15 15C14 10 10 10 10 6a5 5 0 0 1 10 0C20 10 16 10 15 15z","Pin",{f:"#b3202c"},()=>pinned().length]];
 
+const roofed=c=>`rgb(${c})`,STREET={road:["M2 3.500h26v9h-26z",{f:"#faf6ea",s:"#a2947c",w:1}],street:["M2 5.500h26v5h-26z",{f:"#f4eedc",s:"#a2947c",w:1}],path:["M2 6.500h26v3h-26z",{f:"#ece2c0",s:"#a2947c",w:.8}],gate:["M15 2a6 6 0 1 0 .1 0z",{f:"#342c26"}],stair:["M2 8h26",{s:"#7e6c5c",w:6,d:"1.6 2.4"}],wall:["M2 8h26",{s:"#342c26",w:4}],tower:["M15 3a5 5 0 1 0 .1 0z",{f:"#7a4a42",s:"#342c26",w:2}],ditch:["M2 8h26",{s:"#86845c",w:7}],rampart:["M2 8h26",{s:"#a08c64",w:8}],
+  landing:["M11 2h8v12h-8zM11 5h8M11 8h8M11 11h8",{f:"#faf4e4",s:"#342c26",w:1}],pier:["M12 1h6v14h-6z",{f:"#a8885c",s:"#5a4430",w:1}],piles:["M4 8h24",{s:"#5a4430",w:4,d:"3 4"}],water:["M12 1h6v14h-6z",{f:"#60422c"}],bridge:["M2 8h26",{s:"#c4b8a0",w:6}],camp:["M4 4h5v4h-5zM13 8h5v4h-5zM21 3h5v4h-5z",{f:"#ece6d6",s:"#786e60",w:1}],shanties:["M4 5l5-1 1 4-5 1zM13 8l5 1-1 4-5-1zM21 3l5 1-1 4-5-1z",{f:"#a08a6c",s:"#4a3c30",w:1}],
+  orchard:["M6 5a3 3 0 1 0 .1 0zM15 5a3 3 0 1 0 .1 0zM24 5a3 3 0 1 0 .1 0z",{f:"#708654"}],crown:["M15 2a6 6 0 1 0 .1 0z",{f:"#688454"}],vines:["M3 5h24M3 11h24",{s:"#5c703a",w:3,d:"4 2"}],fence:["M2 8h26",{s:"#929e6c",w:2.4}],contour:["M2 5q13-4 26 0M2 12q13-4 26 0",{s:"#785a3c",w:1.2}],cable:["M2 8h26",{s:"#3a3a40",w:2}],shaft:["M2 8h26",{s:"#5a6068",w:3}],pipe:["M2 8h26",{s:"#b4a88e",w:4}],mole:["M2 8h26",{s:"#c8beaa",w:6}],boom:["M2 8h6M12 8h6M22 8h6",{s:"#806042",w:3}],race:["M2 8h26",{s:"#96b6c2",w:5}],canal:["M2 8h26",{s:"#96b6c2",w:6}],stockyard:["M3 3h24v10h-24zM9 8h.1M20 8h.1",{f:"#968c7c",s:"#3a3634",w:4}],chamber:["M15 2a6 6 0 1 0 .1 0z",{f:"#709488",s:"#342c26"}]};
 const box=c=>["M6 2h18v12h-18z"];
-function keys(){const l=sheet!==W?CLOSE:layer==="rock"||layer==="rain"||layer==="people"||layer==="magic"?A.shades[layer].map(([n,c])=>[box(c)[0],cap(n),{f:c,s:"#8a8480",w:.8}]):layer==="realms"?[...A.realms].sort((a,b)=>(b.overlord||"").localeCompare(a.overlord||"")).map(r=>[box(r.colour)[0],r.name+(r.overlord&&r.overlord!==r.name?" ("+r.overlord+")":""),{f:r.colour,s:"#8a8480",w:.8}]):[];
+function keys(){const l=sheet.plan?(sheet.signs||[]).map(([k,t,c])=>[(STREET[k]||box())[0],t,c?{f:STREET[k]?"":roofed(c),s:STREET[k]?roofed(c):"#342c26",w:STREET[k]?.[1].w||1}:STREET[k]?.[1]||{f:"#ccc"}]):sheet!==W?CLOSE:layer==="rock"||layer==="rain"||layer==="people"||layer==="magic"?A.shades[layer].map(([n,c])=>[box(c)[0],cap(n),{f:c,s:"#8a8480",w:.8}]):layer==="realms"?[...A.realms].sort((a,b)=>(b.overlord||"").localeCompare(a.overlord||"")).map(r=>[box(r.colour)[0],r.name+(r.overlord&&r.overlord!==r.name?" ("+r.overlord+")":""),{f:r.colour,s:"#8a8480",w:.8}]):[];
   const all=sheet!==W?l:[...l,...KEY];
   $("keys").innerHTML=all.filter(k=>!k[3]||k[3]()).map(([p,t,o])=>`<dt><svg width="30" height="16" aria-hidden="true"><path d="${p}" fill="${o.f||"none"}"${o.s?` stroke="${o.s}" stroke-width="${o.w||1.4}"${o.d?` stroke-dasharray="${o.d}"`:""}`:""}/></svg></dt><dd>${esc(t)}</dd>`).join("")}
 const zoned=k=>{const at=W.zones.filter((_,i)=>G.zone[k]>>i&1),part=at.flatMap(z=>z[4]);return at.filter(z=>!part.includes(z[0]))};
@@ -354,14 +489,14 @@ const rows=f=>{const show=l=>l.map(([k,v,,n])=>`<dt>${esc(k)}</dt><dd>${(n||[]).
 
 
 function placeTab(){
-  if(sheet.plan)return`${[...new Set(sheet.marks.map(m=>m.part||""))].map(part=>`${part?`<h3>${esc(part)}</h3>`:""}<ol class="keyed">${sheet.marks.map((m,i)=>(m.part||"")!==part?"":`<li value="${i+1}">${m.at?`<button class="go" data-pin="${i}">${esc(cap(m.name))}</button>`:`<b>${esc(cap(m.name))}</b>`}${m.about?` <span class="said">${esc(m.about)}</span>`:""}</li>`).join("")}</ol>`).join("")}`;
+  if(sheet.plan)return`${[...new Set(sheet.marks.map(m=>m.part||""))].map(part=>`${part?`<h3>${esc(part)}</h3>`:""}<ol class="keyed">${sheet.marks.map((m,i)=>(m.part||"")!==part?"":`<li value="${i+1}"${m===spot?' class="on"':""}>${m.at||twin()?.marks[i]?.at?`<button class="go" data-pin="${i}">${esc(cap(m.name))}</button>`:`<b>${esc(cap(m.name))}</b>`}${m.about?` <span class="said">${esc(m.about)}</span>`:""}</li>`).join("")}</ol>`).join("")}`;
   if(sheet!==W){const s=sheet,v=spot,at=n=>`<button class="go" data-spot="${esc(n)}">${esc(cap(n))}</button>`,from=p=>p.facts.find(f=>f[0].startsWith("From "))?.[1]||"",some=k=>p=>p.facts.find(f=>f[0]===k)?.[1]||"";
     return(v?`<h2>${esc(cap(v.name))}</h2>${v.kind==="height"?"":`<p class="sub">${esc(cap(v.kind))}${v.world&&v.pop?`, ${head(v.pop)} people`:""}${v.world&&T.some(t=>t.name===v.name)?`</p><p><button class="act" data-page="${esc(v.name)}">Town page</button>`:""}</p>`}${v.about?`<p>${esc(v.about)}</p>`:""}${facts(v.facts.map(([k,x])=>[k,esc(x)]))}`:"")
     +(s.poi.length?`<h3>Sites</h3>${grid(["Site","Kind","From "+s.name],s.poi.map(p=>[at(p.name),cap(p.kind),from(p)]))}`:"")+(s.spots.some(p=>!p.world)?`<h3>Villages</h3>${grid(["Village","Population","Livelihood","From "+s.name],s.spots.filter(p=>!p.world).sort((a,b)=>b.pop-a.pop).map(p=>[at(p.name),num(p.pop),some("Livelihood")(p),from(p)]))}`:"")}
   if(!pick&&mark?.[9])return regionPage(mark[9]);if(!pick&&mark?.[10])return waterPage(mark[10]);
   if(!pick&&mark){const say=mark[3],i=say.indexOf(": "),n=i<0?say:say.slice(0,i),rest=i<0?"":say.slice(i+2),[note]=[rest];return`<h2>${esc(n)}</h2>${note?`<p style="margin-top:12px">${link(note)}</p>`:""}${mark[8]?stages(mark[8]):rows(mark[6]||[])}${mark[0]==="site"&&(!spanned(mark[4])||n.includes(" "))?notes(n):""}${A.near.filter(o=>o.name===n).map(o=>`<p class="acts"><button class="act" data-near="${esc(o.id)}">Vicinity</button></p>`).join("")}`}
   if(!pick)return`<h2>${esc(W.name)}</h2>${R.length?"<h3>Regions</h3>"+tree()+"<h3>Towns</h3>":""}<ul style="margin-top:${R.length?0:12}px">${T.filter(t=>t.pinned).map(t=>`<li class="row">${go(t.name)}<span>${head(t.population)}</span></li>`).join("")}</ul>${W.waters.length?`<h3>Main rivers</h3>${waterList(W.waters.filter(o=>o.paths&&o.broad).sort((a,b)=>b.long-a.long).slice(0,12))}<h3>Lakes</h3>${waterList(W.waters.filter(o=>o.box).sort((a,b)=>b.long*b.wide-a.long*a.wide))}`:""}`;
-  const t=pick,plans=[...A.near,...A.plans].filter(n=>n.name===t.name).map(n=>`<button class="act" data-near="${esc(n.id)}">${n.plan?"Street map":"Vicinity"}</button>`).join("");
+  const t=pick,plans=[...A.near,...A.plans].filter(n=>n.name===t.name).map(n=>`<button class="act" data-near="${esc(n.id)}">${n.under?"Underground":n.plan?"Street map":"Vicinity"}</button>`).join("");
   return`<h2>${esc(t.name)}</h2><p class="sub">${kind(t)}</p>
   ${t.note?`<p>${link(t.note,t.name)}</p>`:""}${notes(t.name)}
   ${plans?`<p class="acts">${plans}</p>`:""}<h3>Population</h3><p class="pops">${[["Local",t.population],["Outlying",!t.unmapped&&t.countryside],["Regional",!t.unmapped&&t.beyond]].filter(r=>r[1]).map(([k,v])=>`<span>${k} <b>${head(v)}</b></span>`).join("")}${t.unmapped?"<span>Surrounding territory unsurveyed</span>":""}</p>
@@ -437,7 +572,7 @@ const outward=(s,x,y)=>{const[X,Y,a,b]=tie(s);return[X+(x-a)*s.km/W.km[0],Y+(y-b
 const pinned=()=>{const l=pins.filter(p=>p.id!==draft?.id&&loose(p));if(draft&&!draft.place)l.push(draft);
   return l.flatMap(p=>{const s=page(p.sheet);if(!s||!isFinite(p.x+p.y))return[];if(s===sheet)return[[p,p.x,p.y]];if(s.plan||sheet.plan)return[];const[x,y]=s===W?inward(sheet,p.x,p.y):sheet===W?outward(s,p.x,p.y):inward(sheet,...outward(s,p.x,p.y));return x<0||y<0||x>100||y>100?[]:[[p,x,y]]})};
 const POINTS=["north","northeast","east","southeast","south","southwest","west","northwest"];
-const whereabouts=p=>{const s=page(p.sheet);if(!s||!isFinite(p.x+p.y))return"No longer on the map";if(s.plan)return s.name+" street map";const[x,y]=s===W?[p.x,p.y]:outward(s,p.x,p.y);
+const whereabouts=p=>{const s=page(p.sheet);if(!s||!isFinite(p.x+p.y))return"No longer on the map";if(s.plan)return s.name+(s.under?" underground":" street map");const[x,y]=s===W?[p.x,p.y]:outward(s,p.x,p.y);
   const[d,t]=T.map(t=>[Math.hypot((t.x-x)*W.km[0],(t.y-y)*W.km[1])/100,t]).sort((a,b)=>a[0]-b[0])[0];return d<.8?"At "+t.name:`${far(d)} ${POINTS[Math.round(Math.atan2(x-t.x,t.y-y)/Math.PI*4+8)%8]} of ${t.name}`};
 const title=p=>loose(p)?p.name||p.place||"Pin":p.place;
 const writing=()=>safe&&!shut;
@@ -507,10 +642,10 @@ const curl=(on=$("body"))=>{const w=document.createTreeWalker(on,4);for(let n;n=
 
 let here=null;const trail=[],leaf=()=>[sheet===W?"":sheet.id,pick?pick.name:mark?mark[0]+mark[3]:"",spot?spot.name:""].join("|");
 const mind=()=>{if(here){here.view={...view};here.scroll=$("body").scrollTop;here.layer=layer}};for(const k of["click","pointerup"])addEventListener(k,mind,true);
-const called=s=>s.tab!=="Place"?s.tab:s.spot?cap(s.spot.name):s.sheet!==W?(s.sheet.plan?"Streets of ":"Environs of ")+s.sheet.name:s.pick?s.pick.name:s.mark?s.mark[3].split(": ")[0]:W.name;
+const called=s=>s.tab!=="Place"?s.tab:s.spot?cap(s.spot.name):s.sheet!==W?titled(s.sheet):s.pick?s.pick.name:s.mark?s.mark[3].split(": ")[0]:W.name;
 function crumbs(){const n=sheet!==W?sheet.name:pick?pick.name:mark?mark[3].split(":")[0]:"",wet=sheet===W&&!pick&&mark?.[10],t=!wet&&T.find(t=>t.name===n),r=sheet===W&&!pick&&mark?.[9],l=[];if(!n)return l;
   for(let o=R.find(r?o=>o.name===r.within:t?o=>o.name===t.region:o=>(sheet!==W||mark[0]==="site")&&o.sites.includes(n));o;o=R.find(p=>p.name===o.within))l.unshift(area(o.name));
-  l.unshift(`<button class="go" data-home="1">${esc(W.name)}</button>`);if(sheet!==W)l.push(t?`<button class="go" data-page="${esc(n)}">${esc(n)}</button>`:W.marks.some(m=>m[0]==="site"&&m[3].split(":")[0]===n)?siteLink(n):esc(n));if(spot)l.push('<button class="go" data-spot="">Environs</button>');return l}
+  l.unshift(`<button class="go" data-home="1">${esc(W.name)}</button>`);if(sheet!==W)l.push(t?`<button class="go" data-page="${esc(n)}">${esc(n)}</button>`:W.marks.some(m=>m[0]==="site"&&m[3].split(":")[0]===n)?siteLink(n):esc(n));if(spot&&!sheet.plan)l.push('<button class="go" data-spot="">Environs</button>');return l}
 function path(){const l=tab==="Place"?crumbs():[],s=trail.at(-1),to=s?`Back to ${esc(called(s))}`:"Back";
   $("trail").innerHTML=tab==="Place"&&(s||l.length)?`<button id="prev" aria-label="${to}" title="${to}"${s?"":" disabled"}><svg width="18" height="16" aria-hidden="true"><path d="M8 2L2 8l6 6M2.500 8H17" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><ol>${l.map(c=>`<li>${c}</li>`).join("")}</ol>`:"";curl($("trail"))}
 function back(){const s=trail.pop();if(!s)return;if(sheet!==s.sheet)open(s.sheet===W?"":s.sheet.id);({tab,pick,mark,spot,story}=s);view={...s.view};here=s;panel();$("body").scrollTop=s.scroll}
@@ -525,7 +660,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)r
   if(d.note){const[x,y]=spotOf(d.note);return begin(fresh({place:d.note,sheet:"world",x,y}))}
   if(b.id==="prev")return back();if(d.home){if(sheet!==W)open();else whole();pick=mark=spot=null;tab="Place";return panel()}
   if(d.tab){if(tab==="Pins"){fault="";if(!draft&&!held)missed.clear()}tab=d.tab;held="";if(tab!=="Place"&&tab!=="Pins"&&sheet!==W)open();panel()}else if(d.go)show(d.go);else if(d.region)showRegion(d.region);else if(d.water)showWater(W.waters[+d.water]);else if(d.page){open();show(d.page)}else if(d.course){if(sheet!==W)open();else whole();pick=null;mark=COURSES[+d.course].mark;tab="Place";panel()}else if(d.mark){const m=W.marks[+d.mark];if(sheet!==W)open();pick=null;mark=m;tab="Place";view.x=m[1];view.y=m[2];view.k=Math.max(view.k,2.6);panel()}else if(d.layer){layer=d.layer;chrome();draw()}else if(d.back){const n=sheet.name;open();show(n);panel()}
-  else if(d.pin){const m=sheet.marks[+d.pin];view.x=m.at[0];view.y=m.at[1];view.k=Math.max(view.k,4);draw()}
+  else if(d.pin){seek(+d.pin);panel(true)}
   else if(d.near){open(d.near);tab="Place";panel()}else if(d.spot===""){spot=null;whole();panel()}else if(d.spot){spot=[...sheet.poi,...sheet.spots].find(p=>p.name===d.spot);panel();if(spot){view.x=spot.x;view.y=spot.y;view.k=Math.max(view.k,1.8);draw()}}});
 $("body").addEventListener("change",e=>{const i=e.target.id;if(i==="month"){month=+e.target.value;$("days").innerHTML=days(pick);return}if(i==="mode")mode=+e.target.value;else if(i==="when")when=+e.target.value;else if(i==="shun")shun=+e.target.value;else if(i==="boat")boat=+e.target.value;else return;answer()});
 const ends=e=>e.target.id==="from"||e.target.id==="to"?e.target:null;
@@ -552,6 +687,7 @@ cv.addEventListener("pointermove",e=>{const r=cv.getBoundingClientRect(),X=e.cli
 const up=e=>{const had=P.delete(e.pointerId);cv.classList.remove("drag");if(!had||e.type!=="pointerup"||moved>6||P.size)return;const r=cv.getBoundingClientRect(),X=e.clientX-r.left,Y=e.clientY-r.top;if(aim)return drop(...at(X,Y));
   const tip=pinned().map(([p,x,y])=>{const[a,b]=px(x,y);return[Math.hypot(a-X,b-12-Y),p]}).sort((a,b)=>a[0]-b[0])[0];if(tip&&tip[0]<13&&tip[1]!==draft){if(waits(tip[1].id))return;const id=held=tip[1].id;draft=null;fault=missed.get(id)?.say||"";missed.delete(id);tab="Pins";return panel()}
   const sign=signs.find(([l])=>l.some(b=>X>b[0]&&X<b[2]&&Y>b[1]&&Y<b[3]));if(sign){const o=W.waters.find(o=>o.name===sign[1]);if(o)return showWater(o,sheet!==W)}
+  if(sheet.img?.scene){const c=shown.map(([a,b,o])=>[Math.hypot(a-X,b-Y),o]).sort((a,b)=>a[0]-b[0])[0],l=leads.find(([b])=>X>b[0]&&X<b[2]&&Y>b[1]&&Y<b[3]);if(c&&c[0]<17){spot=c[1];tab="Place";panel();$("body").querySelector(".on")?.scrollIntoView({block:"nearest"})}else if(l&&T.some(t=>t.name===l[1])){open();show(l[1])}else if(spot){spot=null;panel(true)}return}
   const near=l=>l.map(t=>{const[a,b]=px(t.x,t.y);return[Math.hypot(a-X,b-Y),t]}).sort((a,b)=>a[0]-b[0])[0];
   if(sheet===W){const n=near(T),m=view.k>1.5&&near(W.marks.map(m=>({x:m[1],y:m[2],m})));if(m&&m[0]<14&&!(n&&(n[0]<=m[0]||n[0]<12&&spanned(m[1].m[4])))){pick=null;mark=m[1].m;tab="Place";panel()}else if(n&&n[0]<20)show(n[1].name,false);else if(waterAt(X,Y,12))showWater(waterAt(X,Y,12),false)}else{const n=near([...sheet.poi,...sheet.spots]);if(n&&n[0]<24){spot=n[1];panel();draw()}}};
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
