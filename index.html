@@ -95,6 +95,7 @@ for(const t of T){const over=A.realms.find(r=>r.name===t.realm)?.overlord;
 const go=n=>T.some(t=>t.name===n)?`<button class="go" data-go="${esc(n)}">${esc(n)}</button>`:esc(n);
 const either=l=>l.map(n=>n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).sort((a,b)=>b.length-a.length).join("|")||"(?!)",ofKind=k=>W.waters.filter(o=>o.kind===k).map(o=>o.name);
 const towns=new RegExp("(?<![\\p{L}])("+either(T.map(t=>t.name))+")(?![\\p{L}])","gu"),waters=new RegExp("(?:(?<=\\b[Tt]he (?:lower |upper )?)(?:"+either(ofKind("river"))+")|(?<![\\p{L}])(?:"+either(ofKind("lake"))+"))(?![\\p{L}]| \\p{Lu})","gu");
+const label=s=>String(s??"").replace(/([^.])\.$/,"$1");
 const stream=(n,s)=>{const i=W.waters.findIndex(o=>o.name===n);return i<0?esc(s||n):`<button class="go" data-water="${i}">${esc(s||n)}</button>`};
 const link=(s,own)=>{s=String(s??"");const seen=new Set([own]),river=new Set,l=[];let h="",at=0;for(const m of s.matchAll(waters)){river.add(m.index);l.push([m.index,m[0],stream])}for(const m of s.matchAll(towns))if(!river.has(m.index))l.push([m.index,m[1],go]);
   for(const[i,n,to]of l.sort((a,b)=>a[0]-b[0])){const k=to===go?n:"~"+n;if(i<at||seen.has(k))continue;seen.add(k);h+=esc(s.slice(at,i))+to(n);at=i+n.length}return h+esc(s.slice(at))};
@@ -279,7 +280,12 @@ const px=(x,y)=>{const s=base()*view.k;return[(x-view.x)*s+w/2,(y-view.y)*s*rati
 
 
 const at=(X,Y)=>{const s=base()*view.k;return[(X-w/2)/s+view.x,(Y-h/2)/s/ratio()+view.y]};
+function white(a,b,sort,turn,r){const go=(c,l,p)=>{cx.beginPath();p();cx.strokeStyle=c;cx.lineWidth=l;cx.stroke()},bar=(x,n)=>{cx.moveTo(x,-n);cx.lineTo(x,n)};
+  const lip=()=>{bar(-2,6.500);for(const y of[-4,0,4]){cx.moveTo(2.500,y);cx.lineTo(2.600,y)}},step=()=>{for(const x of[-4,0,4]){cx.moveTo(x-1.500,-4);cx.lineTo(x+1.500,0);cx.lineTo(x-1.500,4)}};
+  cx.save();cx.translate(a,b);cx.rotate(turn*Math.PI/180);cx.scale(r,r);const p=sort==="rapids"?step:lip;cx.lineCap="round";go("#fff",5.4,p);go("#0c3f66",2.4,p);cx.restore()}
 const spanned=s=>s==="bridge"||s==="ferry"||s==="ford";
+const afar=()=>Math.min(view.k,base()*view.k/9);
+const posted=m=>{const[k,,,,sort,was,facts]=m,z=afar();return was||(k==="white"?base()*view.k>=m[8]&&z>=(sort==="rapids"?2.4:1.9):spanned(sort)?z>=(facts?.[0]?.[0]==="River"?3:2.2):z>1.5)};
 function draw(){cancelAnimationFrame(ask);ask=requestAnimationFrame(paint)}
 function flow(p){const n=p.length;if(n<6)return trace(p);let[a,b]=px(p[0],p[1]);cx.moveTo(a,b);for(let i=2;i<n-2;i+=2){const[c,d]=px(p[i],p[i+1]),[e,f]=px(p[i+2],p[i+3]);i+4<n?cx.quadraticCurveTo(c,d,(c+e)/2,(d+f)/2):cx.quadraticCurveTo(c,d,e,f)}}
 function trace(p){for(let i=0;i<p.length;i+=2){const[a,b]=px(p[i],p[i+1]);i?cx.lineTo(a,b):cx.moveTo(a,b)}}
@@ -298,11 +304,12 @@ const near=(s,x,y,size,o)=>[[0,0],[0,-36],[0,36],[-70,0],[70,0],[0,-72],[0,72],[
 
 const titled=s=>s.under?s.name+" underground":(s.plan?"Streets of ":"Environs of ")+s.name,twin=()=>A.plans.find(s=>s!==sheet&&s.name===sheet.name),flat=s=>s.plan&&!s.img.scene,deepest=()=>sheet===W?14:sheet.plan?sheet.img.scene?sheet.km*1e4/100/base():9:7;
 function streets(){const s=base()*view.k,m=s*100/(sheet.km*1000),r=w<560?9:11,free=(x,y,q)=>x>q&&y>q&&x<w-q&&y<h-q&&!hits.some(b=>b[0]<x+q&&b[2]>x-q&&b[1]<y+q&&b[3]>y-q),chips=[];unsaid=[];
-  const order=sheet.marks.map((o,i)=>[o,i]).filter(([o])=>o.at).sort((a,b)=>(b[0]===spot)-(a[0]===spot));
-  for(const[o,i]of order){const[x,y]=px(...o.at),on=o===spot,l=(o.also||[]).map(p=>px(...p));if((x<-9||y<-9||x>w+9||y>h+9)&&!on)continue;const R=o.beside?Math.min(o.r*m*.9,90)+r+5:0,tries=[];let to=null;
-    if(!R&&!l.length)tries.push([x,y]);for(const e of R?[R,R+12,R+26,R+44]:w<560?[r*2.3,r*3.2]:[r*2.3,r*3.4,r*4.6,...sheet.page?[r*6,r*7.5,r*9]:[]])for(let k=0;k<12;k++){const a=(k*5%12-1.5)*Math.PI/6;tries.push([x+e*Math.cos(a),y+e*Math.sin(a)])}
-    const open=([a,b])=>free(a,b,r+1)&&!chips.some(c=>Math.hypot(c[0]-a,c[1]-b)<2*r+3);
-    to=sheet.page&&tries.find(t=>open(t)&&!order.some(([q])=>q!==o&&Math.hypot(px(...q.at)[0]-t[0],px(...q.at)[1]-t[1])<r+5))||tries.find(open);
+  const reach=p=>q=>Math.hypot(p[0]-q[0],(p[1]-q[1])*sheet.ratio)*sheet.km*10<130,
+    order=sheet.marks.flatMap((o,i)=>{if(!o.at)return[];const by=reach(o.at),l=o.also||[];return[[o,i,o.at,l.filter(by)],...l.filter(q=>!by(q)).map(q=>[o,i,q,[]])]}).sort((a,b)=>(b[0]===spot)-(a[0]===spot));
+  for(const[o,i,at,also]of order){const[x,y]=px(...at),on=o===spot,l=also.map(p=>px(...p));if((x<-9||y<-9||x>w+9||y>h+9)&&!on)continue;const R=o.beside?Math.min(o.r*m*.9,90)+r+5:0,tries=[],all=[[x,y],...l],X=all.reduce((s,p)=>s+p[0],0)/all.length,Y=all.reduce((s,p)=>s+p[1],0)/all.length;let to=null;
+    if(!R&&!l.length)tries.push([x,y]);for(const e of R?[R,R+12,R+26,R+44]:w<560?[r*2.3,r*3.2]:[r*2.3,r*3.4,r*4.6,...sheet.page?[r*6,r*7.5,r*9]:[]])for(let k=0;k<12;k++){const a=(k*5%12-1.5)*Math.PI/6;tries.push([X+e*Math.cos(a),Y+e*Math.sin(a)])}
+    const open=([a,b])=>free(a,b,r+1)&&!chips.some(c=>Math.hypot(c[0]-a,c[1]-b)<2*r+3),off=([a,b],[u,v],[p,q])=>{const t=Math.max(0,Math.min(1,((p-a)*(u-a)+(q-b)*(v-b))/(Math.hypot(u-a,v-b)**2||1)));return Math.hypot(a+t*(u-a)-p,b+t*(v-b)-q)};
+    to=l.length&&tries.find(t=>open(t)&&!order.some(([q,,p])=>q!==o&&[[x,y],...l].some(e=>off(t,e,px(...p))<r)))||sheet.page&&tries.find(t=>open(t)&&!order.some(([q])=>q!==o&&Math.hypot(px(...q.at)[0]-t[0],px(...q.at)[1]-t[1])<r+5))||tries.find(open);
     if(!to&&on)to=[x,y];
     if(!to){unsaid.push(o.name);cx.beginPath();cx.arc(x,y,3,0,7);cx.fillStyle="#34302a";cx.fill();cx.strokeStyle="#faf6ec";cx.lineWidth=1.2;cx.stroke();continue}
     const[a,b]=to;chips.push([a,b,o,i,x,y,l]);hits.push([a-r-1,b-r-1,a+r+1,b+r+1])}
@@ -312,7 +319,7 @@ function streets(){const s=base()*view.k,m=s*100/(sheet.km*1000),r=w<560?9:11,fr
   for(const[a,b,o,i]of chips){const on=o===spot,c=tint(o);cx.beginPath();cx.arc(a,b,r,0,7);cx.fillStyle=on?c:o.gate?"#342c26":"#faf6ec";cx.fill();cx.strokeStyle=o.gate||on?"#faf6ec":"#342c26";cx.lineWidth=1.5;cx.stroke();
     cx.fillStyle=o.gate||on?"#faf6ec":"#241e19";cx.font=`700 ${r+(i>98?0:2)}px "Alegreya Sans",sans-serif`;cx.textAlign="center";cx.fillText(i+1,a,b+4.4);cx.textAlign="left"}
   const say=(o,a,b)=>beside(cap(o.name),a,b,r,16,{bold:o===spot,ink:o===spot?"#41105a":"#241e19"})||o===spot&&text(cap(o.name),a+r+4,b+5,16,{bold:1,ink:"#41105a",force:1}),mine=chips.find(c=>c[2]===spot);if(mine)say(mine[2],mine[0],mine[1]);
-  for(const[x,y,names,here]of sheet.exits||[]){const[a,b]=px(x,y),t=(here?"":"to ")+names.join(" and "),o={bold:1,ink:"#241e19"};cx.font='700 16px "EB Garamond",Georgia,serif';const n=cx.measureText(t).width;if(a<-n||b<-30||a>w+n||b>h+30)continue;
+  for(const[x,y,names,here]of sheet.exits||[]){const[a,b]=px(x,y),t=(here?"":"to ")+(names.length>2?names.slice(0,-1).join(", ")+", and "+names.at(-1):names.join(" and ")),o={bold:1,ink:"#241e19"};cx.font='700 16px "EB Garamond",Georgia,serif';const n=cx.measureText(t).width;if(a<-n||b<-30||a>w+n||b>h+30)continue;
     const X=Math.max(n/2+8,Math.min(w-n/2-8,a+(x<4?n/2+8:x>96?-n/2-8:0))),Y=Math.max(18,Math.min(h-14,b+(y<4?20:y>96?-12:0)));for(const[u,v]of[[0,0],[0,-22],[0,22],[n/2+12,0],[-n/2-12,0],[n/2+12,20],[-n/2-12,20],[0,-44],[0,44],[n/2+12,-24],[-n/2-12,-24]])if(text(t,X+u,Y+v,16,{...o,center:1})){leads.push([hits.at(-1),names[0]]);break}}
   for(const[x,y,n,nick,wide]of sheet.quarters||[]){const[a,b]=px(x,y),t=n.toUpperCase(),z=Math.min(22,Math.max(12.5,(wide||9)*s/t.length*1.35));if(wide&&wide*s<z*t.length*.45&&!sheet.page)continue;const q={center:1,bold:1,ink:"#43302a",halo:"#faf6ecd9"};const put=(z,l)=>l.some(([u,v])=>text(t,a+u,b+v,z,q)&&(b_=b+v,1)),l=[[0,0],[0,-20],[0,20],[0,-40],[0,40]];if(!(put(z,l)||sheet.page&&[Math.min(z,16),13,11].some(z=>put(z,ROUND))))unsaid.push(n);else if(nick)text(nick,a,b_+z,z*.92,{center:1,ink:"#43302a"})}
   for(const o of sheet.waters||[])o.at?text(o.name,...px(...o.at),18,{...RIVER,center:1}):lettered(o,Math.max(2,(o.wide||10)*m/2));
@@ -379,14 +386,15 @@ function paint(){chromed();
 
   const plain=false;
   if(world&&!plain){
-    for(const m of W.marks){const[k,x,y,,sort,was,facts]=m;if(m!==chosen&&(z<=1.5&&!was||z<3&&spanned(sort)&&facts?.[0]?.[0]==="River"))continue;const[a,b]=px(x,y);if(m===chosen)ring(a,b,11);cx.beginPath();
+    for(const m of W.marks){const[k,x,y,,sort,was]=m;if(m!==chosen&&!posted(m))continue;const[a,b]=px(x,y);if(m===chosen)ring(a,b,11);cx.beginPath();
       if(was){const r=(was>=6000?5.2:3.5)*Math.min(1.35,.75+z*.2);cx.moveTo(a,b-r);cx.lineTo(a+r,b);cx.lineTo(a,b+r);cx.lineTo(a-r,b);cx.closePath();cx.fillStyle="#e9e4dc";cx.fill();cx.strokeStyle="#4b4650";cx.lineWidth=1.5;cx.stroke();continue}
       if(sort==="bridge"||sort==="ferry"||sort==="ford"){cx.rect(a-6,b-4.5,12,9);cx.fillStyle="#fff";cx.fill();cx.beginPath();cx.moveTo(a-6,b-4);cx.lineTo(a+6,b-4);cx.moveTo(a-6,b+4);cx.lineTo(a+6,b+4);cx.setLineDash(sort==="bridge"?[]:[2,2]);cx.strokeStyle="#2b2b30";cx.lineWidth=2.2;cx.stroke();cx.setLineDash([]);continue}
       if(sort==="grove"){const r=z>2.6?1.15:.85;cx.moveTo(a,b+6*r);cx.lineTo(a,b);cx.strokeStyle="#fff";cx.lineWidth=4*r;cx.stroke();cx.strokeStyle="#3a2a1c";cx.lineWidth=1.8*r;cx.stroke();cx.beginPath();cx.arc(a,b-2.500*r,4.6*r,0,7);cx.fillStyle="#1f5a33";cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.2;cx.stroke();continue}
+      if(sort==="waterfall"||sort==="rapids"){white(a,b,sort,m[7]||0,Math.min(1.3,.7+z*.09));continue}
       if(k==="mine"){cx.moveTo(a-5,b+4);cx.lineTo(a+5,b+4);cx.lineTo(a,b-5);cx.closePath();cx.fillStyle="#2b2b30"}
       else if(k==="falls"){cx.arc(a,b,4,0,7);cx.fillStyle="#fff"}else{cx.rect(a-4,b-4,8,8);cx.fillStyle=sort==="ruin"?"#7a7480":"#a98a2a"}
       cx.fill();cx.strokeStyle="#fff";cx.lineWidth=1.2;cx.stroke()}}
-  if(world&&!plain)for(const m of [...W.marks.filter(m=>!spanned(m[4])),...W.marks.filter(m=>spanned(m[4]))]){const[k,x,y,say,sort,was]=m;if(k==="site"&&(m===chosen||z>1.9||was>=6000&&z>1.35)&&!(spanned(sort)&&!say.includes(" "))){const[a,b]=px(x,y),n=say.split(":")[0];later.push([n,a,b,m===chosen])}}
+  if(world&&!plain)for(const m of [...W.marks.filter(m=>!spanned(m[4])),...W.marks.filter(m=>spanned(m[4]))]){const[k,x,y,say,sort,was]=m;if(k==="site"&&(m===chosen||afar()>1.9||was>=6000&&z>1.35)&&!(spanned(sort)&&!say.includes(" "))){const[a,b]=px(x,y),n=say.split(":")[0];later.push([n,a,b,m===chosen])}}
 
   const list=world?T:sheet.spots,order=[...list].sort((a,b)=>(!!b.pinned-!!a.pinned)||(!!b.world-!!a.world)||(b.population??b.pop)-(a.population??a.pop));
   const stuck=pinned();for(const[,x,y]of stuck){const[a,b]=px(x,y);hits.push([a-7,b-22,a+7,b,1])}
@@ -443,11 +451,11 @@ let REED;const KEY=[["M3 8h24","Main road",{s:"#b4460f",w:4}],["M3 8h24","Track 
   ["M15 2a6 6 0 1 0 .1 0z","City or notable town",{f:"#16181d"}],["M15 4a4 4 0 1 0 .1 0z","Other town",{f:"#fdf8ee",s:"#16181d"}],
   ["M15 2l6 6-6 6-6-6z","Abandoned town",{f:"#e9e4dc",s:"#4b4650"},()=>W.marks.some(m=>m[5])],["M9 13h12l-6-10z","Mine",{f:"#2b2b30"}],["M10 3h10v10h-10z","Fort or landmark",{f:"#a98a2a"}],["M15 9v6M15 1a4.500 4.500 0 1 0 .1 0z","Grove or forest village",{f:"#1f5a33",s:"#1f5a33"},()=>W.marks.some(m=>m[4]==="grove")],["M10 3h10v10h-10z","Ruin or lost hold",{f:"#7a7480"},()=>W.marks.some(m=>m[4]==="ruin"&&!m[5])],
   ["M9 3.500h12M9 12.500h12","Bridge",{s:"#2b2b30",w:2.2},()=>W.marks.some(m=>m[4]==="bridge")],["M9 3.500h12M9 12.500h12","Ferry or ford",{s:"#2b2b30",w:2.2,d:"2 2"},()=>W.marks.some(m=>m[4]==="ferry"||m[4]==="ford")],
-  ["M15 15C14 10 10 10 10 6a5 5 0 0 1 10 0C20 10 16 10 15 15z","Pin",{f:"#b3202c"},()=>pins.length]];
+  ["M12 2v12M12 3.500h7M12 8h7M12 12.500h7","Waterfall",{s:"#0c3f66",w:1.8},()=>W.marks.some(m=>m[4]==="waterfall")],["M8 4l3 4-3 4M13 4l3 4-3 4M18 4l3 4-3 4","Rapids",{s:"#0c3f66",w:1.8},()=>W.marks.some(m=>m[4]==="rapids")],["M15 15C14 10 10 10 10 6a5 5 0 0 1 10 0C20 10 16 10 15 15z","Pin",{f:"#b3202c"},()=>pins.length]];
 const CLOSE=[REED,KEY[0],KEY[1],["M3 8h24","Subterranean road",{s:"#2b2b30",w:4,d:"4 4"},()=>sheet.tunnels?.length],["M3 8h24","Subterranean track",{s:"#2b2b30",w:1.8,d:"5 4"},()=>sheet.burrows?.length],KEY[4],["M3 8h24","Canal",{s:"#2c6592",w:2.4,d:"7 3"},()=>sheet.canals?.length],["M3 8h24","Aqueduct",{s:"#5a5f6b",w:2.6,d:"2 1"},()=>sheet.pipes?.length],["M15 2a6 6 0 1 0 .1 0z","Town",{f:"#16181d"}],["M15 4a4 4 0 1 0 .1 0z","Village",{f:"#fdf8ee",s:"#16181d"}],["M10 3h10v10h-10z","Site",{f:"#6b1f8a"},()=>sheet.poi.length],["M15 15C14 10 10 10 10 6a5 5 0 0 1 10 0C20 10 16 10 15 15z","Pin",{f:"#b3202c"},()=>pinned().length]];
 
 const roofed=c=>`rgb(${c})`,STREET={road:["M2 3.500h26v9h-26z",{f:"#faf6ea",s:"#a2947c",w:1}],street:["M2 5.500h26v5h-26z",{f:"#f4eedc",s:"#a2947c",w:1}],path:["M2 6.500h26v3h-26z",{f:"#ece2c0",s:"#a2947c",w:.8}],gate:["M15 2a6 6 0 1 0 .1 0z",{f:"#342c26"}],stair:["M2 8h26",{s:"#7e6c5c",w:6,d:"1.6 2.4"}],wall:["M2 8h26",{s:"#342c26",w:4}],tower:["M15 3a5 5 0 1 0 .1 0z",{f:"#7a4a42",s:"#342c26",w:2}],ditch:["M2 8h26",{s:"#86845c",w:7}],rampart:["M2 8h26",{s:"#a08c64",w:8}],
-  landing:["M11 2h8v12h-8zM11 5h8M11 8h8M11 11h8",{f:"#faf4e4",s:"#342c26",w:1}],pier:["M12 1h6v14h-6z",{f:"#a8885c",s:"#5a4430",w:1}],piles:["M4 8h24",{s:"#5a4430",w:4,d:"3 4"}],water:["M12 1h6v14h-6z",{f:"#60422c"}],bridge:["M2 8h26",{s:"#c4b8a0",w:6}],camp:["M4 4h5v4h-5zM13 8h5v4h-5zM21 3h5v4h-5z",{f:"#ece6d6",s:"#786e60",w:1}],shanties:["M4 5l5-1 1 4-5 1zM13 8l5 1-1 4-5-1zM21 3l5 1-1 4-5-1z",{f:"#a08a6c",s:"#4a3c30",w:1}],
+  landing:["M11 2h8v12h-8zM11 5h8M11 8h8M11 11h8",{f:"#faf4e4",s:"#342c26",w:1}],pier:["M12 1h6v14h-6z",{f:"#a8885c",s:"#5a4430",w:1}],piles:["M4 8h24",{s:"#5a4430",w:4,d:"3 4"}],water:["M12 1h6v14h-6z",{f:"#60422c"}],bridge:["M2 8h26",{s:"#c4b8a0",w:6}],hall:["M15 2a6 6 0 1 0 .1 0zM15 6.500a1.500 1.500 0 1 0 .1 0z",{f:"#b28e68",s:"#58462f",w:1.4}],long:["M4 13q11-10 22 0",{s:"#b28e68",w:5}],camp:["M4 4h5v4h-5zM13 8h5v4h-5zM21 3h5v4h-5z",{f:"#ece6d6",s:"#786e60",w:1}],shanties:["M4 5l5-1 1 4-5 1zM13 8l5 1-1 4-5-1zM21 3l5 1-1 4-5-1z",{f:"#a08a6c",s:"#4a3c30",w:1}],
   orchard:["M6 5a3 3 0 1 0 .1 0zM15 5a3 3 0 1 0 .1 0zM24 5a3 3 0 1 0 .1 0z",{f:"#708654"}],crown:["M15 2a6 6 0 1 0 .1 0z",{f:"#688454"}],vines:["M3 5h24M3 11h24",{s:"#5c703a",w:3,d:"4 2"}],fence:["M2 8h26",{s:"#929e6c",w:2.4}],contour:["M2 5q13-4 26 0M2 12q13-4 26 0",{s:"#785a3c",w:1.2}],cable:["M2 8h26",{s:"#3a3a40",w:2}],shaft:["M2 8h26",{s:"#5a6068",w:3}],pipe:["M2 8h26",{s:"#b4a88e",w:4}],mole:["M2 8h26",{s:"#c8beaa",w:6}],boom:["M2 8h6M12 8h6M22 8h6",{s:"#806042",w:3}],race:["M2 8h26",{s:"#96b6c2",w:5}],canal:["M2 8h26",{s:"#96b6c2",w:6}],stockyard:["M3 3h24v10h-24zM9 8h.1M20 8h.1",{f:"#968c7c",s:"#3a3634",w:4}],chamber:["M15 2a6 6 0 1 0 .1 0z",{f:"#709488",s:"#342c26"}]};
 const box=c=>["M6 2h18v12h-18z"];
 function keys(){const l=sheet.plan?(sheet.signs||[]).map(([k,t,c])=>[(STREET[k]||box())[0],t,c?{f:STREET[k]?"":roofed(c),s:STREET[k]?roofed(c):"#342c26",w:STREET[k]?.[1].w||1}:STREET[k]?.[1]||{f:"#ccc"}]):sheet!==W?CLOSE:layer==="rock"||layer==="rain"||layer==="people"||layer==="magic"?A.shades[layer].map(([n,c])=>[box(c)[0],cap(n),{f:c,s:"#8a8480",w:.8}]):layer==="realms"?[...A.realms].sort((a,b)=>(b.overlord||"").localeCompare(a.overlord||"")).map(r=>[box(r.colour)[0],r.name+(r.overlord&&r.overlord!==r.name?" ("+r.overlord+")":""),{f:r.colour,s:"#8a8480",w:.8}]):[];
@@ -470,9 +478,9 @@ const months=l=>grid(["","High","Low","Rain","Snow","Roads",...(l.some(m=>m[5])?
 const tree=()=>{const under=r=>r.inside.length?`<div class="in">${r.inside.map(n=>area(n)).join(", ")}${r.inside.map(n=>R.find(o=>o.name===n)).map(o=>o.inside.length?under(o):"").join("")}</div>`:"";return`<ul>${R.filter(r=>!r.within).map(r=>`<li>${area(r.name)}${under(r)}</li>`).join("")}</ul>`};
 const chart=r=>["region",,,r.name,"",0,,,,r];
 function regionPage(r){const seat=T.find(t=>t.name===r.seat),told=r.tells.map(n=>W.zones.find(z=>z[0]===n)).filter(z=>z&&(z[1]||z[2])),there=r.sites.filter(n=>W.marks.some(m=>m[0]==="site"&&m[3].split(":")[0]===n));
-  return`<h2>${esc(r.name)}</h2>${r.note?`<p>${link(r.note)}</p>`:""}${facts([...(seat?[[seat.office,`${esc(cap(seat.authority))}, ${go(seat.name)}`]]:[]),...Object.entries(r.facts||{}).map(([k,v])=>[k,link(v)]),["Population",num(r.people)],["Exports",esc(cap(and(r.sells)))],["Specialties",esc(cap(and(r.specialties)))],["Imports",esc(cap(and(r.buys)))]])}
+  return`<h2>${esc(r.name)}</h2>${r.note?`<p>${link(label(r.note))}</p>`:""}${facts([...(seat?[[seat.office,`${esc(cap(seat.authority))}, ${go(seat.name)}`]]:[]),...Object.entries(r.facts||{}).map(([k,v])=>[k,link(v)]),["Population",num(r.people)],["Exports",esc(cap(and(r.sells)))],["Specialties",esc(cap(and(r.specialties)))],["Imports",esc(cap(and(r.buys)))]])}
   ${r.inside.length?`<h3>Regions</h3><ul>${r.inside.map(n=>`<li>${area(n)}</li>`).join("")}</ul>`:""}
-  ${told.map(z=>`<h3>${esc(cap(z[0].replace(/^the /i,"")))}</h3>${z[2]&&z[2]!==r.note?`<p>${link(z[2])}</p>`:""}`).join("")}
+  ${told.map(z=>`<h3>${esc(cap(z[0].replace(/^the /i,"")))}</h3>${z[2]&&z[2]!==r.note?`<p>${link(label(z[2]))}</p>`:""}`).join("")}
   ${r.year.length?`<h3>Weather</h3>${months(r.year)}`:""}
   ${r.towns.length?`<h3>Towns</h3><ul>${r.towns.map(n=>T.find(t=>t.name===n)).filter(Boolean).map(t=>`<li class="row">${go(t.name)}<span>${head(t.population)}</span></li>`).join("")}</ul>`:""}
   ${there.length?`<h3>Sites</h3><p>${there.sort((a,b)=>bare(a).localeCompare(bare(b))).map(siteLink).join(", ")}</p>`:""}`}
@@ -489,16 +497,16 @@ const rows=f=>{const show=l=>l.map(([k,v,,n])=>`<dt>${esc(k)}</dt><dd>${(n||[]).
 
 
 function placeTab(){
-  if(sheet.plan)return`${[...new Set(sheet.marks.map(m=>m.part||""))].map(part=>`${part?`<h3>${esc(part)}</h3>`:""}<ol class="keyed">${sheet.marks.map((m,i)=>(m.part||"")!==part?"":`<li value="${i+1}"${m===spot?' class="on"':""}>${m.at||twin()?.marks[i]?.at?`<button class="go" data-pin="${i}">${esc(cap(m.name))}</button>`:`<b>${esc(cap(m.name))}</b>`}${m.about?` <span class="said">${esc(m.about)}</span>`:""}</li>`).join("")}</ol>`).join("")}`;
+  if(sheet.plan)return`${[...new Set(sheet.marks.map(m=>m.part||""))].map(part=>`${part?`<h3>${esc(part)}</h3>`:""}<ol class="keyed">${sheet.marks.map((m,i)=>(m.part||"")!==part?"":`<li value="${i+1}"${m===spot?' class="on"':""}>${m.at||twin()?.marks[i]?.at?`<button class="go" data-pin="${i}">${esc(cap(m.name))}</button>`:`<b>${esc(cap(m.name))}</b>`}${m.about?` <span class="said">${esc(label(m.about))}</span>`:""}</li>`).join("")}</ol>`).join("")}`;
   if(sheet!==W){const s=sheet,v=spot,at=n=>`<button class="go" data-spot="${esc(n)}">${esc(cap(n))}</button>`,from=p=>p.facts.find(f=>f[0].startsWith("From "))?.[1]||"",some=k=>p=>p.facts.find(f=>f[0]===k)?.[1]||"";
-    return(v?`<h2>${esc(cap(v.name))}</h2>${v.kind==="height"?"":`<p class="sub">${esc(cap(v.kind))}${v.world&&v.pop?`, ${head(v.pop)} people`:""}${v.world&&T.some(t=>t.name===v.name)?`</p><p><button class="act" data-page="${esc(v.name)}">Town page</button>`:""}</p>`}${v.about?`<p>${esc(v.about)}</p>`:""}${facts(v.facts.map(([k,x])=>[k,esc(x)]))}`:"")
+    return(v?`<h2>${esc(cap(v.name))}</h2>${v.kind==="height"?"":`<p class="sub">${esc(cap(v.kind))}${v.world&&v.pop?`, ${head(v.pop)} people`:""}${v.world&&T.some(t=>t.name===v.name)?`</p><p><button class="act" data-page="${esc(v.name)}">Town page</button>`:""}</p>`}${v.about?`<p>${esc(label(v.about))}</p>`:""}${facts(v.facts.map(([k,x])=>[k,esc(x)]))}`:"")
     +(s.poi.length?`<h3>Sites</h3>${grid(["Site","Kind","From "+s.name],s.poi.map(p=>[at(p.name),cap(p.kind),from(p)]))}`:"")+(s.spots.some(p=>!p.world)?`<h3>Villages</h3>${grid(["Village","Population","Livelihood","From "+s.name],s.spots.filter(p=>!p.world).sort((a,b)=>b.pop-a.pop).map(p=>[at(p.name),num(p.pop),some("Livelihood")(p),from(p)]))}`:"")}
   if(!pick&&mark?.[9])return regionPage(mark[9]);if(!pick&&mark?.[10])return waterPage(mark[10]);
   if(!pick&&mark){const say=mark[3],i=say.indexOf(": "),n=i<0?say:say.slice(0,i),rest=i<0?"":say.slice(i+2),[note]=[rest];return`<h2>${esc(n)}</h2>${note?`<p style="margin-top:12px">${link(note)}</p>`:""}${mark[8]?stages(mark[8]):rows(mark[6]||[])}${mark[0]==="site"&&(!spanned(mark[4])||n.includes(" "))?notes(n):""}${A.near.filter(o=>o.name===n).map(o=>`<p class="acts"><button class="act" data-near="${esc(o.id)}">Vicinity</button></p>`).join("")}`}
   if(!pick)return`<h2>${esc(W.name)}</h2>${R.length?"<h3>Regions</h3>"+tree()+"<h3>Towns</h3>":""}<ul style="margin-top:${R.length?0:12}px">${T.filter(t=>t.pinned).map(t=>`<li class="row">${go(t.name)}<span>${head(t.population)}</span></li>`).join("")}</ul>${W.waters.length?`<h3>Main rivers</h3>${waterList(W.waters.filter(o=>o.paths&&o.broad).sort((a,b)=>b.long-a.long).slice(0,12))}<h3>Lakes</h3>${waterList(W.waters.filter(o=>o.box).sort((a,b)=>b.long*b.wide-a.long*a.wide))}`:""}`;
   const t=pick,plans=[...A.near,...A.plans].filter(n=>n.name===t.name).map(n=>`<button class="act" data-near="${esc(n.id)}">${n.under?"Underground":n.plan?"Street map":"Vicinity"}</button>`).join("");
   return`<h2>${esc(t.name)}</h2><p class="sub">${kind(t)}</p>
-  ${t.note?`<p>${link(t.note,t.name)}</p>`:""}${notes(t.name)}
+  ${t.note?`<p>${link(label(t.note),t.name)}</p>`:""}${notes(t.name)}
   ${plans?`<p class="acts">${plans}</p>`:""}<h3>Population</h3><p class="pops">${[["Local",t.population],["Outlying",!t.unmapped&&t.countryside],["Regional",!t.unmapped&&t.beyond]].filter(r=>r[1]).map(([k,v])=>`<span>${k} <b>${head(v)}</b></span>`).join("")}${t.unmapped?"<span>Surrounding territory unsurveyed</span>":""}</p>
   ${facts([["Peoples",esc(t.peoples||"")],["Refugees",t.refugees&&link(cap((t.refugees.share?t.refugees.share+", ":"")+"mostly from "+and(t.refugees.sources.map(([n,gone])=>n+(gone?" (past the rim)":"")))),t.name)],["Abandoned",t.empty&&cap(t.empty)]])}
   
@@ -689,7 +697,7 @@ const up=e=>{const had=P.delete(e.pointerId);cv.classList.remove("drag");if(!had
   const sign=signs.find(([l])=>l.some(b=>X>b[0]&&X<b[2]&&Y>b[1]&&Y<b[3]));if(sign){const o=W.waters.find(o=>o.name===sign[1]);if(o)return showWater(o,sheet!==W)}
   if(sheet.img?.scene){const c=shown.map(([a,b,o])=>[Math.hypot(a-X,b-Y),o]).sort((a,b)=>a[0]-b[0])[0],l=leads.find(([b])=>X>b[0]&&X<b[2]&&Y>b[1]&&Y<b[3]);if(c&&c[0]<17){spot=c[1];tab="Place";panel();$("body").querySelector(".on")?.scrollIntoView({block:"nearest"})}else if(l&&T.some(t=>t.name===l[1])){open();show(l[1])}else if(spot){spot=null;panel(true)}return}
   const near=l=>l.map(t=>{const[a,b]=px(t.x,t.y);return[Math.hypot(a-X,b-Y),t]}).sort((a,b)=>a[0]-b[0])[0];
-  if(sheet===W){const n=near(T),m=view.k>1.5&&near(W.marks.map(m=>({x:m[1],y:m[2],m})));if(m&&m[0]<14&&!(n&&(n[0]<=m[0]||n[0]<12&&spanned(m[1].m[4])))){pick=null;mark=m[1].m;tab="Place";panel()}else if(n&&n[0]<20)show(n[1].name,false);else if(waterAt(X,Y,12))showWater(waterAt(X,Y,12),false)}else{const n=near([...sheet.poi,...sheet.spots]);if(n&&n[0]<24){spot=n[1];panel();draw()}}};
+  if(sheet===W){const n=near(T),m=near(W.marks.filter(posted).map(m=>({x:m[1],y:m[2],m})));if(m&&m[0]<14&&!(n&&(n[0]<=m[0]||n[0]<12&&spanned(m[1].m[4])))){pick=null;mark=m[1].m;tab="Place";panel()}else if(n&&n[0]<20)show(n[1].name,false);else if(waterAt(X,Y,12))showWater(waterAt(X,Y,12),false)}else{const n=near([...sheet.poi,...sheet.spots]);if(n&&n[0]<24){spot=n[1];panel();draw()}}};
 cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
 addEventListener("claude:export",e=>e.detail.setRows("#list",T.map(t=>({Settlement:t.name,Realm:t.realm||"",People:t.population}))));
 try{draft=JSON.parse(sessionStorage.getItem(LOCAL+":draft"));if(draft)draft.back=1}catch{}
